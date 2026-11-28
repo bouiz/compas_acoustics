@@ -161,3 +161,22 @@ def test_the_map_round_trips_through_json():
     back = json_loads(json_dumps(m))
     assert isinstance(back, EnergyMap)
     assert np.allclose(back.spl(), m.spl(), equal_nan=True) and list(back.inside) == list(m.inside)
+
+
+def test_the_rays_split_over_processes_give_the_same_map_within_their_noise():
+    scene = shoebox((6.0, 5.0, 3.0), 0.3, 0.1, [(1.5, 1.5, 1.6)])
+    points = [[4, 3, 1.2], [2, 4, 1.5]]
+    one = EnergyMap.from_scene(scene, points, n_rays=20000, seed=3, ray_spacing=None)
+    two = EnergyMap.from_scene(scene, points, n_rays=20000, seed=3, ray_spacing=None, n_jobs=2)
+    assert np.allclose(two.spl(), one.spl(), atol=0.5)
+
+
+def test_a_path_recorder_keeps_the_maps_own_image_sources():
+    from compas_acoustics import record_paths
+
+    scene = shoebox((6.0, 5.0, 3.0), 0.3, 0.1, [(1.5, 1.5, 1.6)])
+    scene.add_receiver(Receiver("r", 4, 3, 1.2))
+    with record_paths(1) as recorded:
+        EnergyMap.from_scene(scene, [[4, 3, 1.2]], n_rays=2000, image_source_order=1)
+    paths = recorded.reflections(scene)
+    assert sorted(p.order for p in paths) == [0, 1, 1, 1, 1, 1, 1]
