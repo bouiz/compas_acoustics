@@ -701,7 +701,11 @@ def _directional_histograms_parallel(room, unit, duration: float, air_absorption
         jobs.progress("directional histograms", s, len(room.sources))
         ray_directions, ray_energies = source_rays(source, n_rays, n_bands)
         seeds = np.random.default_rng(seed).integers(0, 2**62, size=n_jobs * SLICES_PER_PROCESS)
-        traced = trace_parallel(spec, mics, ray_directions, ray_energies, source.position, n_jobs, seeds)
+
+        def rays(done, total, s=s):
+            jobs.progress("ray tracing", s * total + done, len(room.sources) * total)
+
+        traced = trace_parallel(spec, mics, ray_directions, ray_energies, source.position, n_jobs, seeds, rays)
         for m, d in enumerate(unit):
             histograms[m].append(_directional_histogram(room, [np.asarray(h, dtype=float) for h in traced[m]], d, duration, air_absorption))
     return histograms

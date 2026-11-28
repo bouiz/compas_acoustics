@@ -180,3 +180,14 @@ def test_a_path_recorder_keeps_the_maps_own_image_sources():
         EnergyMap.from_scene(scene, [[4, 3, 1.2]], n_rays=2000, image_source_order=1)
     paths = recorded.reflections(scene)
     assert sorted(p.order for p in paths) == [0, 1, 1, 1, 1, 1, 1]
+
+
+def test_the_rays_over_processes_report_their_count():
+    from compas_acoustics.progress import reporting
+
+    reports = []
+    scene = shoebox((6.0, 5.0, 3.0), 0.3, 0.1, [(1.5, 1.5, 1.6)])
+    with reporting(lambda stage, done, of: reports.append((stage, done, of))):
+        EnergyMap.from_scene(scene, [[4, 3, 1.2]], n_rays=20000, seed=3, ray_spacing=None, n_jobs=2)
+    rays = [r for r in reports if r[0] == "ray tracing"]
+    assert rays and rays[-1][1] == rays[-1][2] == 20000
