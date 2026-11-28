@@ -124,6 +124,8 @@ class EnergyMap(_PackageDtype, Data):
         receiver_radius=0.5,
         responses_sh_order=None,
         receiver_rotation=None,
+        n_jobs=1,
+        per_pair_seeds=False,
     ) -> "EnergyMap":
         """The energy map of ``scene``'s sources at ``points``.
 
@@ -163,6 +165,10 @@ class EnergyMap(_PackageDtype, Data):
         receiver_rotation : array-like, optional
             (3, 3), the columns a listener's facing, left and up axes in room coordinates
             (:attr:`compas_acoustics.Receiver.rotation`), for every point's response; default the room's axes.
+        n_jobs : int, default=1
+            Processes for each source's rays, as the methods' ``n_jobs``.
+        per_pair_seeds : bool, default=False
+            With a seed, restart each source's rays from it, as the methods' ``per_pair_seeds``.
         """
         from compas_acoustics.room.geometry import RoomGeometry
         from compas_acoustics.room.raytracing import default_duration
@@ -199,7 +205,7 @@ class EnergyMap(_PackageDtype, Data):
         fs = int(scene.sampling_rate)
         mapped = points[inside]
         receivers = mapped if ray_spacing is None else _ray_receivers(mapped, ray_spacing)
-        trace = dict(air=air, energy_threshold=energy_threshold, receiver_radius=receiver_radius)
+        trace = dict(air=air, energy_threshold=energy_threshold, receiver_radius=receiver_radius, n_jobs=int(n_jobs), per_pair_seeds=bool(per_pair_seeds))
         histograms = [] if keep else None
         rays, bin_size = _ray_energy(geometry, sources, receivers, fs, image_source_order, duration, n_rays, air_absorption, _seed(seed), bands, trace=trace, kept=histograms)
         if receivers is not mapped:
@@ -332,6 +338,7 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
 
     from compas_acoustics.room.air import AirConditions
     from compas_acoustics.room.pra import source_to_pra
+    from compas_acoustics.room.raytracing import search_images
     from compas_acoustics.room.reflections import first_of_each_position
     from compas_acoustics.worker import jobs
 
@@ -344,7 +351,8 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
     for source in pra_sources:
         room.add_soundsource(source)
     room.add_microphone_array(pra.MicrophoneArray(mics.T, fs))
-    room.image_source_model()
+    # the room's own search, which a path recorder (compas_acoustics.record_paths) also keeps the paths of
+    search_images(room)
     centres = np.asarray(room.octave_bands.centers, dtype=float)
     index = [int(np.argmin(np.abs(centres - f))) for f in bands]
     if kept is not None:
