@@ -27,16 +27,18 @@ import numpy as np
 
 from compas_acoustics.room.raytracing import DirectionalHistogram
 
+from .ambisonics import _from_n3d
 from .ambisonics import default_num_delays
-from .ambisonics import render_ambisonics
 from .bands import BANDS
 from .bands import N_BANDS
 from .early import ImageSourceSet
+from .early import encode
 from .late import fdn_directions
 from .moments import LateField
 from .moments import absorption_shape
 from .moments import pair_seed
 from .moments import ray_late_field
+from .moments import synthesize
 from .pair import Pair
 from .synthesis import HybridCore
 from .synthesis import HybridResult
@@ -49,6 +51,10 @@ __all__ = ["MapResponses", "render_stored", "decay_rt"]
 # do not fall that far is fitted over the range they cover, down to this many dB.
 _FIT_DB = 30.0
 _MIN_FIT_DB = 10.0
+# The early part is rendered on a buffer that ends this long after the last image, then padded to the response:
+# its kernels have rung out by then (under -85 dB re the peak), and the spectra take a few thousand bins instead of
+# the whole response's (the package's choice).
+EARLY_MARGIN_S = 0.2
 
 
 class _StoredRoom:
@@ -122,9 +128,11 @@ def render_stored(
     """One pair's ambisonic response from its stored image sources, rays' bins, decay target and late shape.
 
     What :class:`compas_acoustics.Ambisonics` (``late_field="moments"``, a ray-traced reference) renders from the same
-    inputs: the images up to ``image_source_order`` encoded at their directions, and the late field's noise with the
-    rays' energy per band (:func:`~compas_acoustics.hybrid.moments.ray_late_field`) and the stored shape, seeded from
-    ``seed`` and the pair's positions (:func:`~compas_acoustics.hybrid.moments.pair_seed`) as the method seeds it.
+    inputs: the images up to ``image_source_order`` encoded at their directions (on a buffer that ends
+    ``EARLY_MARGIN_S`` after the last of them, so their cost does not grow with the response), and the late field's
+    noise with the rays' energy per band (:func:`~compas_acoustics.hybrid.moments.ray_late_field`) and the stored
+    shape, seeded from ``seed`` and the pair's positions (:func:`~compas_acoustics.hybrid.moments.pair_seed`) as the
+    method seeds it.
     ``source`` and ``receiver`` are the positions in room coordinates; ``duration`` the response's length in seconds.
     """
     source = np.asarray(source, dtype=float).ravel()
@@ -169,7 +177,16 @@ def render_stored(
         driving_images=int(np.sum(images.order == image_source_order)),
         late=late,
     )
-    return render_ambisonics(core, int(sh_order), normalization)
+    if normalization not in ("SN3D", "N3D"):
+        raise ValueError(f"normalization must be 'SN3D' or 'N3D', not {normalization!r}")
+    order = int(sh_order)
+    early = np.zeros((n_samples, (order + 1) ** 2))
+    if core.images.delay.size:
+        n_early = min(n_samples, int(np.ceil((float(core.images.delay.max()) + EARLY_MARGIN_S) * fs)))
+        early[:n_early] = encode(core.images, order, n_early)
+    late_signal = synthesize(late, order, float(fs))
+    early, late_signal = (_from_n3d(x, normalization) for x in (early, late_signal))
+    return HybridResult(core=core, rir=early + late_signal, early=early, late=late_signal, late_lines=None, normalization=normalization)
 
 
 def decay_rt(energy: np.ndarray, bin_size: float, fallback: np.ndarray) -> np.ndarray:
