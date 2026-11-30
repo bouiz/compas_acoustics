@@ -1,3 +1,5 @@
+import threading
+
 import numpy as np
 import pyroomacoustics as pra
 import pytest
@@ -23,6 +25,29 @@ def geometry(materials=WALL, extra=()):
 def panel():
     mesh = Mesh.from_vertices_and_faces([[3, 1, 0.5], [3, 1, 2.5], [3, 3, 2.5], [3, 3, 0.5]], [[0, 1, 2, 3]])
     return AcousticObject(mesh, WALL, name="panel", role="obstacle")
+
+
+def test_a_room_being_built_keeps_its_octave_grid_while_another_is_built():
+    """The grid is process-wide and restored after a build: a second build waits for the first."""
+    from compas_acoustics.room.geometry import SYNTHESIS_BANDS
+    from compas_acoustics.room.geometry import pra_octave_grid
+
+    entered, left, seen = threading.Event(), threading.Event(), []
+
+    def build():
+        with pra_octave_grid():
+            entered.set()
+            left.wait(1.0)
+            seen.append(pra.constants.get("octave_bands_base_freq"))
+
+    thread = threading.Thread(target=build)
+    with pra_octave_grid():
+        thread.start()
+        entered.wait(0.3)
+    left.set()
+    thread.join()
+    assert seen == [SYNTHESIS_BANDS[0]]
+    assert pra.constants.get("octave_bands_base_freq") != SYNTHESIS_BANDS[0]
 
 
 def test_builds_and_computes_at_48_khz_with_air_absorption():

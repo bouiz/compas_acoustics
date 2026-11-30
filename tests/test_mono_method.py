@@ -1,3 +1,4 @@
+import threading
 import warnings
 
 import numpy as np
@@ -356,6 +357,41 @@ def test_a_run_that_takes_over_a_search_is_the_run_that_searches(monkeypatch, or
             assert np.array_equal(getattr(found, name), getattr(expected, name))
     for found, expected in zip(taken.room.visibility, alone.room.visibility):
         assert np.array_equal(found, expected)
+
+
+@pytest.mark.parametrize("meanwhile", ["another run", "an inside test"])
+def test_a_run_is_the_run_alone_whatever_another_thread_does_meanwhile(monkeypatch, meanwhile):
+    """pyroomacoustics seeds and draws process-wide. The run stops before its noise is drawn, for as long as the other
+    thread needs: for another run, or to ask a room whether a point is inside, which draws too."""
+    import compas_acoustics.room.raytracing as module
+
+    def responses(scene):
+        return [ir.ir for ir in scene.simulate(Mono(n_rays=2000, duration=0.5, seed=1)).values()]
+
+    scene, other = simulator(), simulator(Receiver("rec", 2.0, 4.0, 1.2))
+    room = geometry().to_pra(FS, 1)
+    alone = responses(scene), responses(other)
+    stopped, done, got = threading.Event(), threading.Event(), []
+    compose = module._pair_responses
+
+    def stopping_once(searched):
+        if not stopped.is_set():
+            stopped.set()
+            done.wait(1.0)
+        return compose(searched)
+
+    def meanwhile_run():
+        stopped.wait()
+        got.append(responses(other) if meanwhile == "another run" else room.is_inside(RECEIVER))
+        done.set()
+
+    monkeypatch.setattr(module, "_pair_responses", stopping_once)
+    thread = threading.Thread(target=meanwhile_run)
+    thread.start()
+    mine = responses(scene)
+    thread.join()
+    assert np.array_equal(mine, alone[0])
+    assert meanwhile == "an inside test" or np.array_equal(got[0], alone[1])
 
 
 def test_a_given_duration_is_kept_and_warns_when_it_cuts_the_decay():

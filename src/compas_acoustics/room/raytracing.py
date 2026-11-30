@@ -47,6 +47,7 @@ from pyroomacoustics.utilities import design_highpass_filter_sos
 from scipy.signal import sosfiltfilt
 
 from .diffuse import predicted_rt
+from .geometry import PRA_STATE
 from .geometry import SYNTHESIS_BANDS
 from .geometry import RoomGeometry
 
@@ -226,15 +227,17 @@ def ray_traced_run(
     unchanged. ``searched``, the room of an earlier run that differed in ``duration`` alone, lends its image source
     search, which does not depend on the duration: the run is bit for bit the one that searches.
     """
-    room, duration, unit = _traced_room(
-        geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
-    )
-    if searched is None:
-        room.image_source_model()
-    else:
-        _take_search(room, searched)
-    lines = _ray_tracing(room, unit)
-    rirs = _pair_responses(room)
+    # from the seed to the last draw of the tail's noise
+    with PRA_STATE:
+        room, duration, unit = _traced_room(
+            geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
+        )
+        if searched is None:
+            room.image_source_model()
+        else:
+            _take_search(room, searched)
+        lines = _ray_tracing(room, unit)
+        rirs = _pair_responses(room)
     histograms = None
     if unit is not None:
         histograms = [[_directional_histogram(room, line, d, duration, air_absorption) for line in per_source] for per_source, d in zip(lines, unit)]
@@ -420,15 +423,17 @@ def directional_histograms(
     :func:`ray_traced_run`, so order ``max_order`` is in the bins and in the image sources. Air absorption is applied
     per band over each bin's travel distance.
     """
-    room, duration, unit = _traced_room(
-        geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
-    )
-    # the engine is driven directly: the room's own ray_tracing would reset an omnidirectional receiver to one bin
-    for m, d in enumerate(unit):
-        room.room_engine.microphones[m].set_directions(np.asarray(d, dtype=np.float32))
-    histograms = [[] for _ in unit]
-    for _ in _each_source_traced(room):
+    # from the seed to the last ray
+    with PRA_STATE:
+        room, duration, unit = _traced_room(
+            geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
+        )
+        # the engine is driven directly: the room's own ray_tracing would reset an omnidirectional receiver to one bin
         for m, d in enumerate(unit):
-            lines = [np.asarray(h.get_hist(), dtype=float) for h in room.room_engine.microphones[m].histograms]
-            histograms[m].append(_directional_histogram(room, lines, d, duration, air_absorption))
+            room.room_engine.microphones[m].set_directions(np.asarray(d, dtype=np.float32))
+        histograms = [[] for _ in unit]
+        for _ in _each_source_traced(room):
+            for m, d in enumerate(unit):
+                lines = [np.asarray(h.get_hist(), dtype=float) for h in room.room_engine.microphones[m].histograms]
+                histograms[m].append(_directional_histogram(room, lines, d, duration, air_absorption))
     return histograms
