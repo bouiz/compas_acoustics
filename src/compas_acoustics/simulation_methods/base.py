@@ -7,7 +7,7 @@ analysed and auralised alike:
 1. the **package scale**: free-field direct sound ``1 / (4 pi r)`` on its geometric sample,
    ``generation['scale'] == 'package'``;
 2. the context's sample rate;
-3. ``generation['method'] == method.name`` and the settings;
+3. ``generation['method'] == method.name``, the settings and ``generation['scene']``, the name of the scene simulated;
 4. a stated channel convention: mono, ambisonic (``ambisonic_order``, ``normalization``, ``channel_order``) or
    binaural (ears left then right, no ``ambisonic_order``);
 5. peak-normalized views by default, the raw level through ``denormalized()``.

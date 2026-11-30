@@ -19,7 +19,11 @@ namespace CompasAcoustics.Grasshopper
     /// </summary>
     public sealed record Chart(string Title, RectangleF Plot, IReadOnlyList<ChartBar> Bars, IReadOnlyList<PointF[]> Lines,
         IReadOnlyList<(double x, double y)[]> Data, IReadOnlyList<XTick> XTicks, IReadOnlyList<YTick> YTicks, string XTitle, string YTitle,
-        string? Overall, float? ZeroY, double YLow, double YHigh, IReadOnlyList<string> Channels, bool Dots = false);
+        string? Overall, float? ZeroY, double YLow, double YHigh, IReadOnlyList<string> Channels, bool Dots = false)
+    {
+        /// <summary>The legend's labels: the channels, each with its overall value when the chart overlays inputs.</summary>
+        public IReadOnlyList<string> Legend { get; init; } = Channels;
+    }
 
     /// <summary>The layout of the charts on the canvas (Plot 2D): margins, ticks and ranges.</summary>
     public static class ChartLayout
@@ -71,6 +75,10 @@ namespace CompasAcoustics.Grasshopper
                 : new RectangleF(area.Left + margin, area.Top + Top, Math.Max(area.Width - margin - Right, 1), Math.Max(area.Height - Top - Bottom, 1));
             var overall = Overall(p);
             var chart = p.XScale == "bands" ? BandChart(p, plot, overall) : Curve(p, plot, overall);
+            chart = chart with
+            {
+                Legend = p.Channels.Select((c, i) => i < p.Overalls.Length && p.Overalls[i] is double o ? $"{c}, overall {PythonFormat.Repr(o)}" : c).ToList(),
+            };
             if (!compact)
                 return chart;
             var ends = new[] { chart.YLow, (chart.YLow + chart.YHigh) / 2, chart.YHigh };
@@ -106,7 +114,7 @@ namespace CompasAcoustics.Grasshopper
             integral = false;
             if (p.Name is "STI" or "LF")
                 return Ticks.Linear(0, 1, out integral);
-            var values = p.Values.Length > 0 ? p.Values[0].Where(double.IsFinite).ToArray() : Array.Empty<double>();
+            var values = p.Values.SelectMany(r => r).Where(double.IsFinite).ToArray();
             if (ReverberationTimes.Contains(p.Name) && values.Length > 0 && values.Max() > 0)
                 return Ticks.Linear(0, values.Max(), out integral);
             return null;
@@ -114,7 +122,7 @@ namespace CompasAcoustics.Grasshopper
 
         /// <summary>
         /// <paramref name="ticks"/> with one more step above (and, when <paramref name="padLow"/>, below) where a value
-        /// lies within 5 % of the range of that end, so that no dot sits on the plot's border.
+        /// lies within 5 % of the range of that end, so that no dot or line sits on the plot's border.
         /// </summary>
         internal static double[] Padded(double[] ticks, IEnumerable<double> values, bool padLow)
         {
@@ -133,6 +141,32 @@ namespace CompasAcoustics.Grasshopper
 
         public static float Y(Chart chart, double value) => Y(chart.Plot, chart.YLow, chart.YHigh, value);
 
+        /// <summary>
+        /// The top-left corner of each legend label that fits in the plot, of <paramref name="labels"/> sizes: right-aligned
+        /// (a label wider than the plot starts at its left), stacked down from its top. When not all fit, <c>Shown</c> leaves
+        /// a line below them for the count of the others.
+        /// </summary>
+        public static (PointF[] Corners, int Shown) Legend(RectangleF plot, IReadOnlyList<SizeF> labels, float pad = 3)
+        {
+            var room = plot.Height - 2 * pad;
+            var shown = labels.Count;
+            if (labels.Sum(l => l.Height) > room)
+            {
+                var used = 0f;
+                shown = 0;
+                while (shown < labels.Count && used + 2 * labels[shown].Height <= room)
+                    used += labels[shown++].Height;
+            }
+            var corners = new PointF[shown];
+            var y = plot.Top + pad;
+            for (var i = 0; i < shown; i++)
+            {
+                corners[i] = new PointF(Math.Max(plot.Left + pad, plot.Right - pad - labels[i].Width), y);
+                y += labels[i].Height;
+            }
+            return (corners, shown);
+        }
+
         private static float Y(RectangleF plot, double low, double high, double value) =>
             plot.Bottom - (float)Ticks.Remap(value, low, high, 0, plot.Height);
 
@@ -148,12 +182,15 @@ namespace CompasAcoustics.Grasshopper
 
         private static Chart BandChart(ParameterGoo.Content p, RectangleF plot, string? overall)
         {
-            var values = p.Values.Length > 0 ? p.Values[0] : Array.Empty<double>();
+            // a row per series: the first places the bands, every row sets the range
+            var rows = p.Values.Length > 0 ? p.Values : new[] { Array.Empty<double>() };
+            var values = rows[0];
+            var every = rows.SelectMany(r => r).Where(double.IsFinite).ToArray();
             var count = Math.Min(values.Length, p.Frequencies.Length);
             var integral = false;
-            var ticks = FixedTicks(p, out integral) ?? (values.Length > 0 ? Ticks.ForValues(values, out integral) : new[] { 0.0, 1.0 });
+            var ticks = FixedTicks(p, out integral) ?? (every.Length > 0 ? Ticks.ForValues(every, out integral) : new[] { 0.0, 1.0 });
             if (p.Name is not ("STI" or "LF"))
-                ticks = Padded(ticks, values, padLow: !ReverberationTimes.Contains(p.Name));
+                ticks = Padded(ticks, every, padLow: !ReverberationTimes.Contains(p.Name));
             var (yTicks, low, high, zero) = YAxis(plot, ticks, integral);
             var step = plot.Width / Math.Max(count, 1);
             var floor = zero ?? plot.Bottom;
@@ -166,16 +203,18 @@ namespace CompasAcoustics.Grasshopper
                     p.Frequencies[i], values[i]);
             }).ToList();
             var xTicks = bars.Select(b => new XTick(b.Bar.Left + b.Bar.Width / 2, b.Label)).ToList();
-            var line = bars.Select(b => new PointF(b.Bar.Left + b.Bar.Width / 2, Y(plot, low, high, b.Value))).ToArray();
-            var data = bars.Select(b => (b.Frequency, b.Value)).ToArray();
-            return new Chart(p.Title, plot, bars, new[] { line }, new[] { data }, xTicks, yTicks, p.XUnit, p.YUnit, overall, zero, low, high,
+            // a band without a value (NaN) leaves a gap in its line, not a point off the chart
+            var lines = rows.Select(r => bars.Take(r.Length).Select((b, i) => new PointF(b.Bar.Left + b.Bar.Width / 2, Y(plot, low, high, r[i])))
+                .Where(point => float.IsFinite(point.Y)).ToArray()).ToList();
+            var data = rows.Select(r => bars.Take(r.Length).Select((b, i) => (b.Frequency, r[i])).ToArray()).ToList();
+            return new Chart(p.Title, plot, bars, lines, data, xTicks, yTicks, p.XUnit, p.YUnit, overall, zero, low, high,
                 p.Channels, Dots: true);
         }
 
         /// <summary>
         /// Linear from nice ticks around the data (time), or logarithmic over 20 Hz to 20 kHz (frequency); a signed curve (an
-        /// amplitude) gets a range symmetric about zero, a level in dB runs from its floor to its peak. Each line keeps the
-        /// extremes of each pixel column.
+        /// amplitude) gets a range symmetric about zero, a level in dB runs from its floor to its peak; either end gets the
+        /// headroom of <see cref="Padded"/>. Each line keeps the extremes of each pixel column.
         /// </summary>
         private static Chart Curve(ParameterGoo.Content p, RectangleF plot, string? overall)
         {
@@ -203,10 +242,10 @@ namespace CompasAcoustics.Grasshopper
             if (shown.Min() < 0 && 0 < shown.Max())
             {
                 var bound = Math.Max(-shown.Min(), shown.Max());
-                yValues = Ticks.Linear(-bound, bound, out integral);
+                yValues = Padded(Ticks.Linear(-bound, bound, out integral), new[] { -bound, bound }, padLow: true);
             }
             else
-                yValues = Ticks.Linear(shown.Min(), shown.Max(), out integral);
+                yValues = Padded(Ticks.Linear(shown.Min(), shown.Max(), out integral), shown, padLow: true);
             var (yTicks, yLow, yHigh, zero) = YAxis(plot, yValues, integral);
             float X(double pos) => plot.Left + (float)pos * plot.Width;
             var lines = p.Values.Zip(kept, (channel, keep) => keep.Select(i => new PointF(X(positions[i]), Y(plot, yLow, yHigh, channel[i]))).ToArray()).ToList();
@@ -224,8 +263,12 @@ namespace CompasAcoustics.Grasshopper
                 return null;
             if (chart.Bars.Count > 0)
             {
-                var bar = chart.Bars.OrderBy(b => Math.Abs(b.Bar.Left + b.Bar.Width / 2 - mouse.X)).First();
-                return $"{bar.Label} Hz: {PythonFormat.Repr(bar.Value)}";
+                var index = Enumerable.Range(0, chart.Bars.Count).OrderBy(i => Math.Abs(chart.Bars[i].Bar.Left + chart.Bars[i].Bar.Width / 2 - mouse.X)).First();
+                var bar = chart.Bars[index];
+                if (chart.Data.Count < 2)
+                    return $"{bar.Label} Hz: {PythonFormat.Repr(bar.Value)}";
+                var series = chart.Data.Select((d, c) => index < d.Length ? $"{(c < chart.Channels.Count ? chart.Channels[c] : $"channel {c}")} {PythonFormat.Repr(d[index].y)}" : null);
+                return $"{bar.Label} Hz: {string.Join(", ", series.Where(s => s != null))}";
             }
             if (chart.Lines.Count == 0 || chart.Lines[0].Length == 0)
                 return null;

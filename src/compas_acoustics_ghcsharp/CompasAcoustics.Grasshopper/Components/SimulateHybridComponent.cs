@@ -168,7 +168,7 @@ namespace CompasAcoustics.Grasshopper
         {
             await Task.Run(Worker.EnsureStarted, cancel).ConfigureAwait(false);
             if (!Worker.Hybrid)
-                throw new WorkerException($"{Name} needs a worker with pyFDN: use Install Worker.");
+                throw new WorkerException($"{Name} needs a worker with pyFDN: press Install on the Worker component.");
             return await base.Call(request, callId, cancel).ConfigureAwait(false);
         }
     }

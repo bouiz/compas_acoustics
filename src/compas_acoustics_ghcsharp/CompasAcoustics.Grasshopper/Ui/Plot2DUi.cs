@@ -15,6 +15,8 @@ namespace CompasAcoustics.Grasshopper
         private static readonly Color[] ChannelColors =
         {
             Color.FromArgb(31, 119, 180), Color.FromArgb(214, 39, 40), Color.FromArgb(44, 160, 44), Color.FromArgb(148, 103, 189),
+            Color.FromArgb(255, 127, 14), Color.FromArgb(140, 86, 75), Color.FromArgb(227, 119, 194), Color.FromArgb(127, 127, 127),
+            Color.FromArgb(188, 189, 34), Color.FromArgb(23, 190, 207),
         };
 
         private const float DotRadius = 2.5f;
@@ -116,9 +118,29 @@ namespace CompasAcoustics.Grasshopper
             if (chart.YTitle.Length > 0)
                 g.DrawImage(UpwardText(chart.YTitle, font), ChartLayout.YTitleBox(area, plot, TitleSize(chart.YTitle), TicksWidth(chart)));
             if (chart.Lines.Count > 1)
-                for (var c = 0; c < chart.Lines.Count && c < chart.Channels.Count; c++)
+            {
+                var labels = chart.Legend.Take(chart.Lines.Count).ToList();
+                var sizes = labels.Select(l => g.MeasureString(l, font)).ToList();
+                var (corners, shown) = ChartLayout.Legend(plot, sizes);
+                var more = shown < labels.Count ? $"+{labels.Count - shown} more" : null;
+                var moreSize = more == null ? SizeF.Empty : g.MeasureString(more, font);
+                var clip = g.Clip;
+                g.SetClip(plot);
+                if (shown > 0 || more != null)
+                {
+                    var left = Math.Min(shown > 0 ? corners.Min(p => p.X) : plot.Right, plot.Right - 3 - moreSize.Width);
+                    var top = plot.Top + 3;
+                    var height = sizes.Take(shown).Sum(s => s.Height) + moreSize.Height;
+                    using var backing = new SolidBrush(Color.FromArgb(220, Color.White));
+                    g.FillRectangle(backing, left, top, plot.Right - 3 - left, height);
+                }
+                for (var c = 0; c < shown; c++)
                     using (var brush = new SolidBrush(ChannelColors[c % ChannelColors.Length]))
-                        g.DrawString(chart.Channels[c], font, brush, plot.Right - 40, plot.Top + 2 + 8 * c);
+                        g.DrawString(labels[c], font, brush, corners[c]);
+                if (more != null)
+                    g.DrawString(more, font, Brushes.DimGray, plot.Right - 3 - moreSize.Width, plot.Top + 3 + sizes.Take(shown).Sum(s => s.Height));
+                g.Clip = clip;
+            }
         }
 
         /// <summary>The font of the compact chart's labels.</summary>

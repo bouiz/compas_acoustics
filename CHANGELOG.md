@@ -9,7 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added `compas_acoustics.auraliser.integrated_loudness`, the gated integrated loudness of a mono signal (ITU-R BS.1770-4, Annex 1).
+
 ### Changed
+
+* `Auraliser`, and so Auralise, brings every anechoic sound to the same integrated loudness (-23 LKFS) before its convolution: the level differences between sources come from the simulation and not from the recordings. The level of an auralisation with level `none` changes accordingly. A sound too short (under 400 ms) or too quiet for a loudness keeps its level, with a warning.
+
+* Plot 2D overlays the inputs of a parameter: one chart per parameter with a line per connected input, the source-receiver pairs of an Analyse Impulse Response and the analysers of different scenes alike, labelled in the legend by the scene's name, the pair or both (numbered where nothing tells them apart), each with its overall value; the title names what the lines share, so an input alone is titled with its scene and pair. Time and frequency responses on different grids stay separate charts, each titled with its scene. The legend fits its labels inside the chart and counts the lines it has no room for; the lines take ten colours; a band without a value (NaN) leaves a gap in its line. Analyse Impulse Response's outputs carry the scene and the pair (`Scene`, `Pair`) in place of the ' - source to receiver' title suffix.
+
+* Auralise adds the sources at each receiver when more than one source is chosen (Source on All in a scene with several sources, or several indices on `source_idx`): one signal per chosen receiver, in branch `{receiver}`, each source with the sound of its Source, which every added source needs (Auralise's own sound is not used then; a source without one is an error); a remark says so. The relative level takes its gain from the same mix at every connected receiver. Save auralisation writes `<name>_mic_<receiver>.wav` per mix; Save RIR still writes every pair. The worker's `auralise` takes groups of responses (a bare index is a group of one) and a `reference` for the relative level.
 
 ### Removed
 

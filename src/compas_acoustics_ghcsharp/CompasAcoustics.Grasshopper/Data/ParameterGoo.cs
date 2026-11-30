@@ -14,7 +14,17 @@ namespace CompasAcoustics.Grasshopper
     public sealed class ParameterGoo : GH_Goo<ParameterGoo.Content>
     {
         public sealed record Content(string Name, string Title, string XUnit, string YUnit, string XScale, double[] Frequencies,
-            double[][] Values, double? Overall, string[] Channels);
+            double[][] Values, double? Overall, string[] Channels)
+        {
+            /// <summary>The name of the scene its response was simulated in; empty when unknown.</summary>
+            public string Scene { get; init; } = "";
+
+            /// <summary>Its source-receiver pair, "source to receiver"; empty when unknown.</summary>
+            public string Pair { get; init; } = "";
+
+            /// <summary>The overall value of each series of a chart Plot 2D overlaid, which its legend shows; empty otherwise.</summary>
+            public double?[] Overalls { get; init; } = Array.Empty<double?>();
+        }
 
         public ParameterGoo() { }
 
@@ -72,6 +82,8 @@ namespace CompasAcoustics.Grasshopper
             if (Value.Overall is double overall)
                 writer.SetDouble("overall", overall);
             writer.SetString("channels", string.Join("\n", Value.Channels));
+            writer.SetString("scene", Value.Scene);
+            writer.SetString("pair", Value.Pair);
             return true;
         }
 
@@ -85,7 +97,11 @@ namespace CompasAcoustics.Grasshopper
                 reader.GetString("x_scale"), reader.GetDoubleArray("frequencies"),
                 Enumerable.Range(0, rows).Select(i => reader.GetDoubleArray("values", i)).ToArray(),
                 reader.ItemExists("overall") ? reader.GetDouble("overall") : null,
-                channels.Length == 0 ? Array.Empty<string>() : channels.Split('\n'));
+                channels.Length == 0 ? Array.Empty<string>() : channels.Split('\n'))
+            {
+                Scene = reader.ItemExists("scene") ? reader.GetString("scene") : "",
+                Pair = reader.ItemExists("pair") ? reader.GetString("pair") : "",
+            };
             return true;
         }
     }

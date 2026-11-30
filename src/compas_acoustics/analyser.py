@@ -722,9 +722,10 @@ class Analyser:
 
             if len(y_clean) > 0:
                 vmin, vmax = np.min(y_clean), np.max(y_clean)
-                lower_limit = vmin - (abs(vmin) * 0.4)
-                upper_limit = vmax + (abs(vmax) * 0.4)
-                if param == "STI":
+                # 5 % of the span as well, for an end at or near zero
+                lower_limit = vmin - max(abs(vmin) * 0.4, 0.05 * (vmax - vmin))
+                upper_limit = vmax + max(abs(vmax) * 0.4, 0.05 * (vmax - vmin))
+                if param in ("STI", "LF", "LFC"):
                     lower_limit, upper_limit = max(0.0, lower_limit), min(1.0, upper_limit)
                 if param == "D50":
                     lower_limit, upper_limit = max(0.0, lower_limit), min(100.0, upper_limit)
@@ -804,7 +805,11 @@ class Analyser:
         plt.show()
 
     def plot_frequency_response(self, smooth=3, raw_alpha=0.3):
-        """Plot the magnitude response, with a 1/``smooth`` octave smoothed one over it unless ``smooth`` is None."""
+        """Plot the magnitude response, with a 1/``smooth`` octave smoothed one over it unless ``smooth`` is None.
+
+        The level runs from -60 to 10 dB re the peak, the bottom lowered by 10 dB steps until the deepest dip from 20 Hz
+        to 20 kHz lies more than 5 % of the range above it.
+        """
         import matplotlib.pyplot as plt
 
         sig = pf.Signal(self.ir, self.sampling_rate)
@@ -813,17 +818,26 @@ class Analyser:
         plt.figure(figsize=(8, 4), num="Frequency Response")
         ax = plt.gca()
 
+        drawn = [sig]
         if smooth is not None:
             pf.plot.freq(sig, log_reference=ref, ax=ax, linewidth=0.5, alpha=raw_alpha, color="gray", label="Raw")
             sm_signal, _ = pf.dsp.smooth_fractional_octave(sig, num_fractions=smooth)
             pf.plot.freq(sm_signal, log_reference=ref, ax=ax, linewidth=1.5, label=f"1/{smooth} octave smoothing")
             ax.legend(loc="best")
+            drawn.append(sm_signal)
         else:
             pf.plot.freq(sig, log_reference=ref, ax=ax, linewidth=1)
 
+        top, bottom = 10.0, -60.0
+        levels = np.concatenate([pf.dsp.decibel(s, log_reference=ref)[..., (s.frequencies >= 20) & (s.frequencies <= 20000)].ravel() for s in drawn])
+        levels = levels[np.isfinite(levels)]
+        low = np.min(levels) if len(levels) else top
+        while low <= bottom + 0.05 * (top - bottom):
+            bottom -= 10.0
+
         plt.xticks([20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000], ["20", "50", "100", "200", "500", "1k", "2k", "5k", "10k", "20k"])
         plt.xlim([20, 20000])
-        plt.ylim([-60, 10])
+        plt.ylim([bottom, top])
         plt.xlabel("Frequency (Hz)")
         plt.ylabel("dB")
         plt.title("Frequency Response")

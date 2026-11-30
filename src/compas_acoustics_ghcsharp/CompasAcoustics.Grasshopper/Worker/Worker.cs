@@ -258,7 +258,7 @@ namespace CompasAcoustics.Grasshopper
 
         private WorkerClient StartProcess()
         {
-            var python = ConfiguredPython(_getEnv, _home) ?? throw new WorkerException("No worker: use the Install Worker component.");
+            var python = ConfiguredPython(_getEnv, _home) ?? throw new WorkerException("No worker: press Install on the Worker component.");
             // the port is free when probed, but another worker can take it before this one binds it
             for (var port = 0; port < 3; port++)
             {
@@ -308,7 +308,7 @@ namespace CompasAcoustics.Grasshopper
                 {
                     // something answers, but not a compas_acoustics worker's service
                     process.Kill();
-                    throw new WorkerException($"The worker at {python} does not answer as a compas_acoustics worker (it answers HTTP {status}): use Install Worker again.");
+                    throw new WorkerException($"The worker at {python} does not answer as a compas_acoustics worker (it answers HTTP {status}): press Install on the Worker component again.");
                 }
                 if (process.HasExited)
                     throw new WorkerException($"The worker at {python} exited while starting:\n{process.Output}");
@@ -349,7 +349,7 @@ namespace CompasAcoustics.Grasshopper
                 Stop(client, process, port);
                 _rejected = true;
                 throw new WorkerException($"The worker at {python} runs compas_acoustics {version ?? "?"} (schema {Short(schema)}), the Grasshopper plugin {Versions.Plugin} " +
-                                          $"needs compas_acoustics {Versions.Requirement} (schema {Short(Schema.Hash)}): use Install Worker again.");
+                                          $"needs compas_acoustics {Versions.Requirement} (schema {Short(Schema.Hash)}): press Install on the Worker component again.");
             }
             RunningVersion = version;
             SpeedOfSound = info.TryGetValue("speed_of_sound", out var c) && c is double speed ? speed : SpeedOfSound;
@@ -379,7 +379,7 @@ namespace CompasAcoustics.Grasshopper
                 StopLocked();
         }
 
-        /// <summary>Stop this session's worker and ask every other recorded one to shut down, as Install Worker replaces their files.</summary>
+        /// <summary>Stop this session's worker and ask every other recorded one to shut down, as Install replaces their files.</summary>
         public void StopAll()
         {
             Stop();

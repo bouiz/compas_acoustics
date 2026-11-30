@@ -1,7 +1,11 @@
 import pytest
 import numpy as np
+import soundfile as sf
 from pathlib import Path
+from compas_acoustics.auraliser import ANECHOIC_LOUDNESS
 from compas_acoustics.auraliser import Auraliser
+from compas_acoustics.auraliser import integrated_loudness
+from compas_acoustics.defaults import Defaults
 
 sampling_rate_default = 48000
 
@@ -376,10 +380,12 @@ def test_multichannel_anechoic_sound_is_mixed_down(tmp_path):
 
 
 def test_anechoic_sound_is_resampled_with_time_amplitude(tmp_path):
-    path = write_sound(tmp_path / "s.wav", np.full(44100, 0.5), sampling_rate=44100)
+    # 0.3 s, too short for a loudness: the sound keeps its level
+    path = write_sound(tmp_path / "s.wav", np.full(13230, 0.5), sampling_rate=44100)
     a = Auraliser({"ir1": ir_entry(np.ones((4, 1)))}, {"ac1": {"filepath": path}})
-    audio = a.import_anechoic_sound(path)
-    assert audio.shape == (48000,)
+    with pytest.warns(UserWarning, match="keeps its level"):
+        audio = a.import_anechoic_sound(path)
+    assert audio.shape == (14400,)
     np.testing.assert_allclose(audio[1000:-1000], 0.5, atol=1e-3)
 
 
@@ -609,3 +615,55 @@ def test_binaural_impulse_response_objects_are_recognised(tmp_path):
     ir = ImpulseResponse("ir_b", Source("a", 1, 0, 0, sound_file=sound), Receiver("r", 0, 0, 0), np.ones((8, 2)), sampling_rate_default)
     a = Auraliser([ir])
     assert a.impulse_responses["ir_b"]["binaural"] is True and a.format == "binaural"
+
+
+@pytest.mark.parametrize("sampling_rate", [48000, 44100])
+def test_a_full_scale_997_hz_sine_reads_minus_3_01_lkfs(sampling_rate):
+    # the check value of ITU-R BS.1770-4, Annex 1
+    sine = np.sin(2 * np.pi * 997 * np.arange(5 * sampling_rate) / sampling_rate)
+    assert integrated_loudness(sine, sampling_rate) == pytest.approx(-3.01, abs=0.02)
+
+
+def test_the_loudness_gates_leave_out_silence_and_much_quieter_parts():
+    rng = np.random.default_rng(0)
+    active = rng.normal(size=10 * 48000) * 0.1
+    quiet = rng.normal(size=10 * 48000) * 0.1 * 10 ** (-30 / 20)
+    alone = integrated_loudness(active, 48000)
+    assert integrated_loudness(np.concatenate([active, np.zeros(10 * 48000)]), 48000) == pytest.approx(alone, abs=0.1)
+    assert integrated_loudness(np.concatenate([active, quiet]), 48000) == pytest.approx(alone, abs=0.1)
+
+
+@pytest.mark.parametrize("samples", [np.zeros(48000), np.ones(1000)], ids=["silent", "shorter than a block"])
+def test_a_signal_the_standard_cannot_measure_has_no_loudness(samples):
+    assert integrated_loudness(samples, 48000) is None
+
+
+def _two_levels(tmp_path):
+    noise = np.random.default_rng(1).normal(size=2 * 48000) * 0.1
+    paths = [tmp_path / "loud.wav", tmp_path / "quiet.wav"]
+    for path, gain in zip(paths, [1.0, 0.05]):
+        sf.write(path, noise * gain, 48000, subtype="FLOAT")
+    return [str(path) for path in paths]
+
+
+def test_recordings_are_brought_to_one_loudness(tmp_path):
+    auraliser = Auraliser([], sampling_rate=48000)
+    sounds = [auraliser.import_anechoic_sound(path) for path in _two_levels(tmp_path)]
+    np.testing.assert_allclose(sounds[0], sounds[1], rtol=1e-5)
+    assert [integrated_loudness(sound, 48000) for sound in sounds] == pytest.approx([ANECHOIC_LOUDNESS] * 2, abs=0.01)
+
+
+def test_the_bundled_recordings_are_brought_to_one_loudness():
+    auraliser = Auraliser([], sampling_rate=48000)
+    folder = Path(Defaults.ANECHOIC_SOUNDFILES_LIBRARY_PATH)
+    loudness = [integrated_loudness(auraliser.import_anechoic_sound(str(path)), 48000) for path in sorted(folder.glob("*.wav"))]
+    assert len(loudness) == 5
+    assert loudness == pytest.approx([ANECHOIC_LOUDNESS] * 5, abs=0.1)
+
+
+def test_a_recording_without_a_loudness_keeps_its_level_with_a_warning(tmp_path):
+    path = tmp_path / "click.wav"
+    sf.write(path, np.ones(100) * 0.25, 48000, subtype="FLOAT")
+    with pytest.warns(UserWarning, match="click.wav is too short or too quiet to measure its loudness"):
+        sound = Auraliser([], sampling_rate=48000).import_anechoic_sound(str(path))
+    np.testing.assert_allclose(sound, 0.25, rtol=1e-6)

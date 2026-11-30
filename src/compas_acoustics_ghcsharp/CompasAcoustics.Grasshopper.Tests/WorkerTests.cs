@@ -4,6 +4,8 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
+using Grasshopper.Kernel;
 using Xunit;
 
 namespace CompasAcoustics.Grasshopper.Tests
@@ -139,7 +141,7 @@ namespace CompasAcoustics.Grasshopper.Tests
             var worker = Make();
             Assert.Throws<WorkerException>(() => worker.EnsureStarted());
             Assert.Equal(WorkerState.Stopped, worker.State);
-            Assert.Contains("use Install Worker again", worker.LastError);
+            Assert.Contains("press Install on the Worker component again", worker.LastError);
         }
 
         [Fact]
@@ -169,7 +171,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         public void Start_WithoutConfiguredPython_ThrowsWorkerException()
         {
             var error = Assert.Throws<WorkerException>(() => Make(name => null).Call("make_scene"));
-            Assert.Equal("No worker: use the Install Worker component.", error.Message);
+            Assert.Equal("No worker: press Install on the Worker component.", error.Message);
             Assert.Empty(_starter.Started);
         }
 
@@ -229,7 +231,7 @@ namespace CompasAcoustics.Grasshopper.Tests
             var error = Assert.Throws<WorkerException>(() => Make().Call("make_scene"));
             Assert.Contains("0.0.1", error.Message);
             Assert.Contains(Versions.Requirement, error.Message);
-            Assert.Contains("use Install Worker again", error.Message);
+            Assert.Contains("press Install on the Worker component again", error.Message);
             Assert.Equal(1, _shutdowns);
             _version = Versions.Library;
             _schema = "0000";
@@ -293,7 +295,7 @@ namespace CompasAcoustics.Grasshopper.Tests
             var started = System.Diagnostics.Stopwatch.StartNew();
             var error = Assert.Throws<WorkerException>(() => worker.Call("make_scene"));
             Assert.True(started.Elapsed < TimeSpan.FromSeconds(5));
-            Assert.Contains("use Install Worker again", error.Message);
+            Assert.Contains("press Install on the Worker component again", error.Message);
             Assert.True(_starter.Processes.Single().Killed);
         }
 
@@ -330,5 +332,141 @@ namespace CompasAcoustics.Grasshopper.Tests
         [InlineData("dev", "1.2.0", false)]
         public void Compatible_IsUpToTheNextBreakingRelease(string? version, string minimum, bool compatible) =>
             Assert.Equal(compatible, Versions.Compatible(version, minimum));
+    }
+
+    /// <summary>The Worker component's Install, with the confirmation and the installer stubbed.</summary>
+    [Collection("worker override")]
+    public class WorkerComponentTests : IDisposable
+    {
+        private readonly string _home = Directory.CreateTempSubdirectory("compas_acoustics_home_").FullName;
+        private readonly string _installed;
+        private readonly FakeStarter _starter = new();
+        private readonly List<string> _asked = new();
+        private readonly List<string> _installs = new();
+        private string? _python;
+
+        public WorkerComponentTests()
+        {
+            _installed = Path.Combine(_home, "python");
+            Worker.Override = new Worker(_starter, (uri, token) => new WorkerClient(uri, token, new FakeHandler(Answer)),
+                name => name == Worker.PythonVariable ? _python : null, _home, TimeSpan.Zero);
+        }
+
+        public void Dispose()
+        {
+            Worker.Override!.Stop();
+            Worker.Override = null;
+            Directory.Delete(_home, true);
+        }
+
+        private static HttpResponseMessage Answer(HttpRequestMessage request, byte[] body) => request.RequestUri!.AbsolutePath switch
+        {
+            "/ping" => FakeHandler.Pong(),
+            "/api/info" => FakeHandler.Result(new Dictionary<string, object?> { ["compas_acoustics"] = Versions.Library, ["schema"] = Schema.Hash, ["hybrid"] = true }),
+            _ => new HttpResponseMessage(HttpStatusCode.OK),
+        };
+
+        private void InstallAWorker()
+        {
+            File.WriteAllText(_installed, "");
+            _python = _installed;
+        }
+
+        private WorkerComponent Make(bool confirm, Action<Action<string>>? install = null) => new()
+        {
+            ConfirmReplace = python =>
+            {
+                _asked.Add(python);
+                return confirm;
+            },
+            Installer = (worker, log) =>
+            {
+                lock (_installs)
+                    _installs.Add("install");
+                (install ?? (l => { InstallAWorker(); l("installed"); }))(log);
+            },
+        };
+
+        private static void Solve(WorkerComponent component) =>
+            typeof(GH_Component).GetMethod("SolveInstance", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+                .Invoke(component, new object[] { new FakeAccess() });
+
+        private static void AwaitInstalled(WorkerComponent component) =>
+            Assert.True(SpinWait.SpinUntil(() => !component.Installing, TimeSpan.FromSeconds(10)));
+
+        [Fact]
+        public void Install_WithAWorkerInstalled_AsksFirst_AndLeavesItWhenDeclined()
+        {
+            InstallAWorker();
+            var component = Make(confirm: false);
+
+            component.OnButton("install");
+
+            Assert.True(component.HandlesButton("install"));
+            Assert.Equal(new[] { _installed }, _asked);
+            Assert.Empty(_installs);
+            Assert.False(component.Installing);
+            Assert.Empty(_starter.Started);
+        }
+
+        [Fact]
+        public void Install_WithAWorkerInstalled_ReplacesItWhenConfirmed_AndStartsTheNewOne()
+        {
+            InstallAWorker();
+            var component = Make(confirm: true);
+
+            component.OnButton("install");
+            AwaitInstalled(component);
+
+            Assert.Equal(new[] { _installed }, _asked);
+            Assert.Equal(new[] { "install" }, _installs);
+            Assert.Equal(WorkerState.Running, Worker.Instance.State);
+            Assert.Equal(_installed, _starter.Started.Single().python);
+        }
+
+        [Fact]
+        public void Install_WithoutAWorker_InstallsWithoutAsking()
+        {
+            var component = Make(confirm: false);
+
+            component.OnButton("install");
+            AwaitInstalled(component);
+
+            Assert.Empty(_asked);
+            Assert.Equal(new[] { "install" }, _installs);
+            Assert.Equal(WorkerState.Running, Worker.Instance.State);
+        }
+
+        [Fact]
+        public void Install_ThatFails_SaysWhy_AndStartsNoWorker()
+        {
+            var component = Make(confirm: true, install: _ => throw new WorkerException("uv venv failed with exit code 3."));
+
+            component.OnButton("install");
+            AwaitInstalled(component);
+            Solve(component);
+
+            Assert.Equal(new[] { "uv venv failed with exit code 3." }, component.RuntimeMessages(GH_RuntimeMessageLevel.Error).ToArray());
+            Assert.Empty(_starter.Started);
+        }
+
+        [Fact]
+        public void WhileInstalling_InstallAndRestartRest_AndOpenLogDoesNot()
+        {
+            using var release = new ManualResetEventSlim();
+            var component = Make(confirm: true, install: _ => release.Wait(TimeSpan.FromSeconds(10)));
+
+            component.OnButton("install");
+            Assert.True(component.Installing);
+            Assert.False(component.ControlEnabled("install"));
+            Assert.False(component.ControlEnabled("restart"));
+            Assert.True(component.ControlEnabled("open_log"));
+            component.OnButton("install");
+            release.Set();
+            AwaitInstalled(component);
+
+            Assert.Equal(new[] { "install" }, _installs);
+            Assert.True(component.ControlEnabled("install"));
+        }
     }
 }
