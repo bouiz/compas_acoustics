@@ -24,7 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-* Fixed simulations that overlap in one process, as two Simulate components running at once do in the worker, changing each other's results: pyroomacoustics seeds and draws process-wide, so a seeded `Mono`, `Binaural` or `Ambisonics` gave another random realization on each overlap, and at times a run failed on the octave bands of a room built meanwhile. One thread at a time now holds that state (`compas_acoustics.room.geometry.PRA_STATE`), from a run's seed to its last draw.
+* Fixed simulations that overlap in one process, as two Simulate components running at once do in the worker, changing each other's results: pyroomacoustics seeds and draws process-wide, so a seeded `Mono`, `Binaural` or `Ambisonics` gave another random realization on each overlap, and at times a run failed on the octave bands of a room built meanwhile. One thread at a time now holds that state (`compas_acoustics.room.geometry.PRA_STATE`), from a run's seed to its last draw. A run that is cancelled while it waits to trace does not start its trace.
 
 ### Removed
 
