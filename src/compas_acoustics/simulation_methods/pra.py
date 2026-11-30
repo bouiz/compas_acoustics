@@ -148,7 +148,8 @@ class Mono(SimulationMethod):
 
         With ``lengthen`` (default: when ``duration`` is None) the rays are traced again, at 1.5 times the longest T30
         read, while the responses end before 2/3 of it, up to ``MAX_DURATION``: the default length comes from Eyring,
-        which a room with unevenly distributed absorption outlasts. The rule is the package's choice.
+        which a room with unevenly distributed absorption outlasts. The rule is the package's choice. The image
+        sources are searched once: a longer run takes the search of the one before.
         """
         if not context.sources or not context.receivers:
             return {}, None
@@ -165,6 +166,7 @@ class Mono(SimulationMethod):
 
         lengthen = self.duration is None if lengthen is None else lengthen
         duration = self.duration
+        run = None
         while True:
             jobs.progress("simulating")
             run = ray_traced_run(
@@ -181,6 +183,7 @@ class Mono(SimulationMethod):
                 seed=self.seed,
                 air=self.air,
                 directions=directions,
+                searched=None if run is None else run.room,
             )
             rirs = self._responses(context, run.responses, fs)
             length, longest = self._length_and_rt(rirs, fs)
