@@ -37,20 +37,20 @@ volume.
 ## The worker
 
 The components compute nothing themselves: they send the work to the *worker*, the Python 3.12 environment
-Install Worker created. It starts with the first component that needs it, a few seconds (half a minute the first time),
-and stops with Rhino.
+the Worker component's **Install** created. It starts with the first component that needs it, a few seconds (half a
+minute the first time), and stops with Rhino.
 
-The [Worker](components/CA_Worker.md) component (Util panel) shows its state, for example
+The [Worker](components/CA_Worker.md) component (Util panel) installs it, restarts it and shows its state, for example
 `compas_acoustics 0.1.0, schema ok`. Every component's right-click menu has **Open worker log**, which opens the
 worker's log file: read it when a component turns red and its message is not enough.
 
 Messages you may see:
 
-`No worker: use the Install Worker component.`
-:   The worker was never created on this computer. Press **Install** on the [Install Worker](components/CA_Install_Worker.md) component.
+`No worker: press Install on the Worker component.`
+:   The worker was never created on this computer. Press **Install** on the [Worker](components/CA_Worker.md) component.
 
-`... is not this version's ...: use Install Worker again.` / `schema mismatch: use Install Worker again`
-:   The plugin and the worker come from different releases, for example after an update. Press **Install** on the Install Worker component.
+`... is not this version's ...: press Install on the Worker component again.` / `schema mismatch: press Install`
+:   The plugin and the worker come from different releases, for example after an update. Press **Install** on the Worker component.
 
 `The worker does not answer: ... Recompute to start it again.`
 :   The worker stopped (or was stopped). Recompute the component.
