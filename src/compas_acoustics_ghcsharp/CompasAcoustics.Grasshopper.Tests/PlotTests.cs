@@ -126,15 +126,15 @@ namespace CompasAcoustics.Grasshopper.Tests
         [Theory]
         [InlineData(95.0, 97.8, 99.9)]
         [InlineData(0.2, 1.0, 5.0)]
+        [InlineData(45.6, 44.1, 70.9)]
         [InlineData(0.0, 50.0, 100.0)]
         [InlineData(100.0, 100.0, 100.0)]
         [InlineData(0.0, 0.0, 0.0)]
-        public void D50_StaysWithin0And100Percent(double a, double b, double c)
+        public void D50_RunsFrom0To100Percent(double a, double b, double c)
         {
             var chart = ChartLayout.Build(Bands("D50", new[] { 125.0, 250, 500 }, new[] { a, b, c }, null, "D50 (%)"), Area);
-            Assert.InRange(chart.YLow, 0.0, new[] { a, b, c }.Min());
-            Assert.InRange(chart.YHigh, new[] { a, b, c }.Max(), 100.0);
-            Assert.True(chart.YHigh > chart.YLow);
+            Assert.Equal((0.0, 100.0), (chart.YLow, chart.YHigh));
+            Assert.Equal(new[] { "0", "20", "40", "60", "80", "100" }, chart.YTicks.Select(t => t.Text));
         }
 
         [Fact]
@@ -317,7 +317,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
-        public void ALevelInDb_RunsFromItsFloorToItsPeak_WithAStepOfHeadroomAtEachEnd()
+        public void ATimeResponseInDb_RunsFromItsFloorToItsPeak_WithoutHeadroom()
         {
             var random = new Random(0);
             var raw = Enumerable.Range(0, 4800).Select(i => (random.NextDouble() - 0.5) * Math.Exp(-i / 500.0)).ToArray();
@@ -326,11 +326,12 @@ namespace CompasAcoustics.Grasshopper.Tests
             var curve = new ParameterGoo.Content("IR", "Impulse Response", "Time (s)", "Level (dB)", "linear",
                 Enumerable.Range(0, 4800).Select(i => i / 48000.0).ToArray(), new[] { level }, null, Array.Empty<string>());
             var chart = ChartLayout.Build(curve, Area);
-            Assert.Equal(new[] { "-120", "-100", "-80", "-60", "-40", "-20", "0", "20" }, chart.YTicks.Select(t => t.Text));
+            Assert.Equal(new[] { "-100", "-80", "-60", "-40", "-20", "0" }, chart.YTicks.Select(t => t.Text));
+            Assert.Equal((-100.0, 0.0), (chart.YLow, chart.YHigh));
             var line = Assert.Single(chart.Lines);
             Assert.Equal(ChartLayout.Y(chart, 0), line.Min(p => p.Y), 3);
             Assert.Equal(ChartLayout.Y(chart, -100), line.Max(p => p.Y), 3);
-            Assert.True(line.Min(p => p.Y) > chart.Plot.Top && line.Max(p => p.Y) < chart.Plot.Bottom);
+            Assert.Equal((chart.Plot.Top, chart.Plot.Bottom), (line.Min(p => p.Y), line.Max(p => p.Y)));
         }
 
         [Fact]
@@ -341,6 +342,9 @@ namespace CompasAcoustics.Grasshopper.Tests
                 frequencies, new[] { frequencies.Select(level).ToArray() }, null, Array.Empty<string>());
             var touching = ChartLayout.Build(Level(f => -10 * Math.Log10(f / 20)), Area);
             Assert.Equal((-35.0, 5.0), (touching.YLow, touching.YHigh));
+            // 0 dB is a grid line as the others, not the zero line of an amplitude
+            Assert.Contains("0", touching.YTicks.Select(t => t.Text));
+            Assert.Null(touching.ZeroY);
             var line = Assert.Single(touching.Lines);
             Assert.True(line.Min(p => p.Y) > touching.Plot.Top && line.Max(p => p.Y) < touching.Plot.Bottom);
             // from -2 to -28 dB: more than 5 % of the range from either end of -30 to 0, already clear of the frame

@@ -103,7 +103,8 @@ namespace CompasAcoustics.Grasshopper
             {
                 var color = ChannelColors[c % ChannelColors.Length];
                 var runs = ChartLayout.Runs(chart.Lines[c]);
-                using (var pen = new Pen(color, chart.Dots ? 1.5f : 1))
+                // bevelled: the mitre of a sharp peak would reach past its value, and past the plot
+                using (var pen = new Pen(color, chart.Dots ? 1.5f : 1) { LineJoin = System.Drawing.Drawing2D.LineJoin.Bevel })
                     foreach (var run in runs.Where(r => r.Length > 1))
                         g.DrawLines(pen, run);
                 if (chart.Dots)

@@ -107,13 +107,15 @@ namespace CompasAcoustics.Grasshopper
 
         /// <summary>
         /// The y range a parameter always has, whatever its values: STI is an index and LF is a fraction from 0 to
-        /// 1, a reverberation time starts at 0.
+        /// 1, D50 is a percentage, a reverberation time starts at 0.
         /// </summary>
         private static double[]? FixedTicks(ParameterGoo.Content p, out bool integral)
         {
             integral = false;
             if (p.Name is "STI" or "LF")
                 return Ticks.Linear(0, 1, out integral);
+            if (p.Name == "D50")
+                return Ticks.Linear(0, 100, out integral);
             var values = p.Values.SelectMany(r => r).Where(double.IsFinite).ToArray();
             if (ReverberationTimes.Contains(p.Name) && values.Length > 0 && values.Max() > 0)
                 return Ticks.Linear(0, values.Max(), out integral);
@@ -205,15 +207,8 @@ namespace CompasAcoustics.Grasshopper
             var count = Math.Min(values.Length, p.Frequencies.Length);
             var integral = false;
             var ticks = FixedTicks(p, out integral) ?? (every.Length > 0 ? Ticks.ForValues(every, out integral) : new[] { 0.0, 1.0 });
-            if (p.Name is not ("STI" or "LF"))
+            if (p.Name is not ("STI" or "LF" or "D50"))
                 ticks = Padded(ticks, every, padLow: !ReverberationTimes.Contains(p.Name));
-            if (p.Name == "D50")
-            {
-                // a percentage; equal values leave one tick, which YAxis would widen past an end
-                ticks = ticks.Where(t => t is >= 0 and <= 100).ToArray();
-                if (ticks.Length < 2)
-                    ticks = Ticks.Linear(0, 100, out integral);
-            }
             var (yTicks, low, high, zero) = YAxis(plot, ticks, integral);
             var step = plot.Width / Math.Max(count, 1);
             var floor = zero ?? plot.Bottom;
@@ -235,8 +230,9 @@ namespace CompasAcoustics.Grasshopper
 
         /// <summary>
         /// Linear from nice ticks around the data (time), or logarithmic over 20 Hz to 20 kHz (frequency); a signed curve (an
-        /// amplitude) gets a range symmetric about zero, a level in dB runs from its floor to its peak; either end gets the
-        /// headroom of <see cref="Padded"/>. Each line keeps the extremes of each pixel column.
+        /// amplitude) gets a range symmetric about zero, with a zero line, a level in dB runs from its floor to its peak;
+        /// either end gets the headroom of <see cref="Padded"/>, but for a time response in dB. Each line keeps the extremes
+        /// of each pixel column.
         /// </summary>
         private static Chart Curve(ParameterGoo.Content p, RectangleF plot, string? overall)
         {
@@ -267,8 +263,14 @@ namespace CompasAcoustics.Grasshopper
                 yValues = Padded(Ticks.Linear(-bound, bound, out integral), new[] { -bound, bound }, padLow: true);
             }
             else
-                yValues = Padded(Ticks.Linear(shown.Min(), shown.Max(), out integral), shown, padLow: true);
+            {
+                yValues = Ticks.Linear(shown.Min(), shown.Max(), out integral);
+                if (p.XScale == "log" || p.YUnit != "Level (dB)")
+                    yValues = Padded(yValues, shown, padLow: true);
+            }
             var (yTicks, yLow, yHigh, zero) = YAxis(plot, yValues, integral);
+            if (p.XScale == "log")
+                zero = null;
             float X(double pos) => plot.Left + (float)pos * plot.Width;
             var lines = p.Values.Zip(kept, (channel, keep) => keep.Select(i => new PointF(X(positions[i]), Y(plot, yLow, yHigh, channel[i]))).ToArray()).ToList();
             var data = p.Values.Zip(kept, (channel, keep) => keep.Select(i => (xs[i], channel[i])).ToArray()).ToList();
