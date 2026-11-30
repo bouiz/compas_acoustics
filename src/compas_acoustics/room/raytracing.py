@@ -245,8 +245,11 @@ def ray_traced_run(
         air=air,
         directions=directions,
     )
+    from compas_acoustics.worker import jobs
+
     # from the seed to the last draw of the tail's noise
     with PRA_STATE:
+        jobs.check()  # cancelled while another run held the state
         room, duration, unit = _traced_room(
             geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
         )
@@ -434,8 +437,11 @@ def directional_histograms(
     :func:`ray_traced_run`, so order ``max_order`` is in the bins and in the image sources. Air absorption is applied
     per band over each bin's travel distance.
     """
+    from compas_acoustics.worker import jobs
+
     # from the seed to the last ray
     with PRA_STATE:
+        jobs.check()  # cancelled while another run held the state
         room, duration, unit = _traced_room(
             geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
         )

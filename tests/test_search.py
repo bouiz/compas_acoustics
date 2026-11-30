@@ -18,6 +18,7 @@ from compas_acoustics import AcousticObjectsLibrary
 from compas_acoustics import Receiver
 from compas_acoustics import Scene
 from compas_acoustics import Source
+from compas_acoustics.room import raytracing
 from compas_acoustics.room import search
 from compas_acoustics.room.geometry import RoomGeometry
 from compas_acoustics.room.pra import source_to_pra
@@ -124,14 +125,22 @@ def test_a_cancelled_run_stops_its_processes_and_removes_their_files(monkeypatch
     monkeypatch.setattr(search, "_SEARCH", STAYS)
     monkeypatch.setattr(search.tempfile, "tempdir", str(tmp_path))
     pids = []
+    trace = raytracing._ray_tracing
 
-    def cancelled():
+    def cancelled_beside_the_search(room, directions):
         pids.append(pid_in(tmp_path / "pid"))
-        raise jobs.Cancelled()
+        assert jobs.cancel("search")
+        return trace(room, directions)
 
-    monkeypatch.setattr(jobs, "check", cancelled)
-    with pytest.raises(jobs.Cancelled):
-        run(search_processes=1)
+    monkeypatch.setattr(raytracing, "_ray_tracing", cancelled_beside_the_search)
+    jobs.start("search")
+    try:
+        # a run that did not stop its search would warn when it ends, search again and be stopped there
+        with pytest.raises(jobs.Cancelled), warnings.catch_warnings():
+            warnings.simplefilter("error", UserWarning)
+            run(search_processes=1)
+    finally:
+        jobs.finish("search")
     assert gone(pids[0])
     assert [p.name for p in tmp_path.iterdir()] == ["pid"]
 
