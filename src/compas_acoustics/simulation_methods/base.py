@@ -16,6 +16,7 @@ analysed and auralised alike:
 from __future__ import annotations
 
 import numbers
+import os
 import warnings
 from abc import ABC
 from abc import abstractmethod
@@ -46,6 +47,14 @@ def image_source_search_seconds(n_faces: int, order: int) -> float:
     depend on the machine.
     """
     return 1e-6 * n_faces**3.4 * (n_faces / 2.2) ** (order - 4)
+
+
+def _search_processes(n_faces: int, order: int, n_sources: int) -> int:
+    """The processes that search the image sources beside the ray trace: one per source, with a core left to the
+    trace, and none unless the search is estimated to take 4 s (the package's choice; a process starts in about 1 s)."""
+    if n_sources * image_source_search_seconds(n_faces, order) < 4.0:
+        return 0
+    return min(n_sources, (os.cpu_count() or 1) - 1)
 
 
 def _warn_if_the_search_is_slow(geometry, order: int) -> None:

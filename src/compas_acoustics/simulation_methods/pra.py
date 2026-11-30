@@ -21,6 +21,7 @@ from compas_acoustics.room.raytracing import ray_traced_run
 
 from .base import SimulationContext
 from .base import SimulationMethod
+from .base import _search_processes
 from .base import _seed
 from .base import _warn_if_the_search_is_slow
 
@@ -184,6 +185,7 @@ class Mono(SimulationMethod):
                 air=self.air,
                 directions=directions,
                 searched=None if run is None else run.room,
+                search_processes=_search_processes(len(context.geometry.faces), self.image_source_order, len(sources)),
             )
             rirs = self._responses(context, run.responses, fs)
             length, longest = self._length_and_rt(rirs, fs)

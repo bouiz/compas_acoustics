@@ -34,6 +34,7 @@ geometric sample (pyroomacoustics spreads as ``1 / r`` and delays by half its fr
 from __future__ import annotations
 
 import warnings
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import List
 from typing import Optional
@@ -50,6 +51,9 @@ from .diffuse import predicted_rt
 from .geometry import PRA_STATE
 from .geometry import SYNTHESIS_BANDS
 from .geometry import RoomGeometry
+from .search import searched_sources
+from .search import searching
+from .search import take_search
 
 __all__ = [
     "MIN_RAYS",
@@ -216,6 +220,7 @@ def ray_traced_run(
     air=None,
     directions: Optional[Sequence[np.ndarray]] = None,
     searched: Optional[pra.Room] = None,
+    search_processes: int = 0,
 ) -> RayTracedRun:
     """Monaural responses of every source at every microphone from one image source search and one ray trace.
 
@@ -225,18 +230,44 @@ def ray_traced_run(
     the air absorption. ``directions``, one ``(n, 3)`` array of unit vectors in room coordinates per microphone, also
     returns the detected rays' energy by the direction nearest their last leg (``histograms``); the responses are
     unchanged. ``searched``, the room of an earlier run that differed in ``duration`` alone, lends its image source
-    search, which does not depend on the duration: the run is bit for bit the one that searches.
+    search, which does not depend on the duration: the run is bit for bit the one that searches. Without it
+    ``search_processes`` (at most one per source) search beside the ray trace, in this process with 0, and with the
+    same result (:mod:`~compas_acoustics.room.search`).
     """
+    arguments = dict(
+        max_order=max_order,
+        duration=duration,
+        n_rays=n_rays,
+        receiver_radius=receiver_radius,
+        energy_threshold=energy_threshold,
+        air_absorption=air_absorption,
+        seed=seed,
+        air=air,
+        directions=directions,
+    )
     # from the seed to the last draw of the tail's noise
     with PRA_STATE:
         room, duration, unit = _traced_room(
             geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
         )
-        if searched is None:
-            room.image_source_model()
-        else:
-            _take_search(room, searched)
-        lines = _ray_tracing(room, unit)
+        processes = 0 if searched is not None else min(search_processes, len(room.sources))
+        beside = nullcontext()
+        if processes > 0:
+            positions = [source.position for source in room.sources]
+            beside = searching(geometry, positions, room.mic_array.R, fs, max_order, processes, air_absorption=air_absorption, air=air)
+        with beside as wait_for_search:
+            if searched is not None:
+                take_search(room, searched_sources(searched))
+            elif wait_for_search is None:
+                room.image_source_model()
+            lines = _ray_tracing(room, unit)
+            if wait_for_search is not None:
+                # the tracer draws nothing from the generator the search and the noise draw from
+                found = wait_for_search()
+                if found is None:
+                    # from the seed again: the engine now holds the microphones' copies, which a search would see
+                    return ray_traced_run(geometry, sources, mic_positions, fs, **arguments)
+                take_search(room, found)
         rirs = _pair_responses(room)
     histograms = None
     if unit is not None:
@@ -270,26 +301,6 @@ def _traced_room(geometry, sources, mic_positions, fs, directions, max_order, du
     room.add_microphone_array(pra.MicrophoneArray(mic_positions, fs))
     room.set_ray_tracing(n_rays=default_rays(room.get_volume(), receiver_radius, room.c) if n_rays is None else n_rays, **options)
     return room, duration, unit
-
-
-def _take_search(room, searched) -> None:
-    """Gives ``room`` the image source search of ``searched``, the same room with the same sources and microphones,
-    as pyroomacoustics' ``Room.image_source_model`` leaves it: its results and the state of the random generator.
-
-    The search asks, for every source it finds an image of, whether each microphone is inside the room, a test
-    that draws from the generator the tail's noise is drawn from later. The same questions are asked here, so that the
-    noise is the one of a run that searches.
-    """
-    for source, found in zip(room.sources, searched.sources):
-        for name in ("images", "orders", "orders_xyz", "directions", "walls", "damping", "generators"):
-            if hasattr(found, name):
-                setattr(source, name, getattr(found, name))
-        # the search gives the orders per axis only to a source it finds an image of
-        if hasattr(found, "orders_xyz"):
-            for mic in room.mic_array.R.T:
-                room.is_inside(mic)
-    room.visibility = searched.visibility
-    room.simulator_state["ism_done"] = True
 
 
 def _each_source_traced(room):
