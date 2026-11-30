@@ -79,43 +79,45 @@ namespace CompasAcoustics.Grasshopper
             var (left, right) = (used.Min(p => p * x), used.Max(p => p * x));
             var (bottom, top) = (used.Min(p => p * y), used.Max(p => p * y));
             var side = Math.Min(right - left, top - bottom);
-            if (side < 1e-9)
+            // relative: single-precision corners leave a flat line a width
+            if (side <= 1e-6 * Math.Max(right - left, top - bottom))
                 return null;
             // off the surface as the map is, through its lowest point where it is not flat
-            var origin = Point3d.Origin + (right + Gap * side) * x + ((bottom + top - Length) / 2) * y
+            var middle = Point3d.Origin + (right + Gap * side) * x + ((bottom + top) / 2) * y
                 + (used.Min(p => p * normal) + EnergyMapColours.Lift) * normal;
-            return new EnergyMapLegend(origin, x, y, normal, levels, low, high, title);
+            return new EnergyMapLegend(middle, x, y, normal, levels, low, high, title);
         }
 
-        /// <param name="origin">The bar's lower left corner.</param>
-        private EnergyMapLegend(Point3d origin, Vector3d x, Vector3d y, Vector3d normal, IReadOnlyList<double> levels, double low, double high, string title)
+        /// <param name="middle">The middle of the left side of the bar, or of the one box there is without a bar.</param>
+        private EnergyMapLegend(Point3d middle, Vector3d x, Vector3d y, Vector3d normal, IReadOnlyList<double> levels, double low, double high, string title)
         {
-            (_origin, X, Y, Normal) = (origin, x, y, normal);
-            double labels = Width + TextHeight, top = 0.0, bottom = 0.0;
-            if (levels.Any(double.IsFinite))
+            var any = levels.Any(double.IsFinite);
+            var scaled = any && high > low;
+            double labels = Width + TextHeight, top = scaled ? Length : Width, bottom = 0.0;
+            (_origin, X, Y, Normal) = (middle - top / 2 * y, x, y, normal);
+            if (any)
             {
-                var scaled = high > low;
-                top = scaled ? Length : Width;
                 // the hue runs over four sixths of its circle, and in each the colour is linear: five rows give the scale exactly
                 var rows = scaled ? new[] { 0.0, 0.25, 0.5, 0.75, 1.0 } : new[] { 0.0, 1.0 };
                 Box(rows.Select(t => (t * top, EnergyMapColours.Of(low + t * (high - low), low, high))).ToArray());
                 _texts.Add(new LegendText(title, At(0, top + TextHeight), Above: true));
-                foreach (var (value, text) in scaled ? Numbers(levels, low, high, Apart * TextHeight / top) : new[] { (low, End(low)) })
+                foreach (var (value, text) in scaled ? Numbers(levels, low, high, Apart * TextHeight / top) : new[] { (low, Below(levels, low) + End(low)) })
                 {
                     var v = scaled ? top * (value - low) / (high - low) : top / 2;
                     _lines.Add(new Line(At(Width, v), At(Width + TextHeight / 2, v)));
                     _texts.Add(new LegendText(text, At(labels, v)));
                 }
-                top += 3 * TextHeight;
+                top += 2 * TextHeight;
             }
             if (levels.Any(double.IsNaN))
             {
-                bottom = -2 * Width;
-                Box(new[] { (bottom, EnergyMapColours.Outside), (-Width, EnergyMapColours.Outside) });
+                // a box's width below the bar, or alone in its place
+                bottom = any ? -2 * Width : 0.0;
+                Box(new[] { (bottom, EnergyMapColours.Outside), (bottom + Width, EnergyMapColours.Outside) });
                 _texts.Add(new LegendText("outside", At(labels, bottom + Width / 2)));
             }
             var end = labels + CharacterWidth * TextHeight * _texts.Select(t => t.Text.Length).DefaultIfEmpty(0).Max();
-            Extent = new[] { At(0, bottom - TextHeight), At(end, bottom - TextHeight), At(end, top), At(0, top) };
+            Extent = new[] { At(0, bottom - TextHeight), At(end, bottom - TextHeight), At(end, top + TextHeight), At(0, top + TextHeight) };
         }
 
         private Point3d At(double u, double v) => _origin + u * X + v * Y;
@@ -135,33 +137,46 @@ namespace CompasAcoustics.Grasshopper
                 _lines.Add(new Line(outline[i], outline[(i + 1) % 4]));
         }
 
-        private static string End(double value) => value.ToString("0.0", CultureInfo.InvariantCulture);
+        private static string End(double value, int decimals = 1) => value.ToString("F" + decimals, CultureInfo.InvariantCulture);
+
+        private static string Below(IReadOnlyList<double> levels, double low) => levels.Any(v => v < low) ? "<= " : "";
 
         /// <summary>The ends, marked where levels go past them, and the round steps at least <paramref name="apart"/> of the bar from both.</summary>
         private static IEnumerable<(double value, string text)> Numbers(IReadOnlyList<double> levels, double low, double high, double apart)
         {
-            yield return (low, (levels.Any(v => v < low) ? "<= " : "") + End(low));
             var margin = apart * (high - low);
+            // one decimal, or as many as keep an end's rounding within its distance to the nearest step, so that the numbers rise
+            var decimals = Math.Clamp((int)Math.Floor(-Math.Log10(2 * margin)) + 1, 1, 15);
+            yield return (low, Below(levels, low) + End(low, decimals));
             foreach (var step in Ticks.Linear(low, high, out var integral).Where(v => v - low >= margin && high - v >= margin))
                 yield return (step, Ticks.Label(step, integral));
-            yield return (high, (levels.Any(v => v > high) ? ">= " : "") + End(high));
+            yield return (high, (levels.Any(v => v > high) ? ">= " : "") + End(high, decimals));
         }
 
         /// <summary>
         /// The mean normal by area, each face's turned as the map's lift is (<see cref="EnergyMapColours.Offset"/>: upward on a
-        /// floor or ceiling, as wound on a wall); upward where they cancel.
+        /// floor or ceiling, as wound on a wall). Where they cancel, that of faces parallel but for their winding, with the
+        /// largest face's side; else upward. A mean nearer the vertical is turned upward.
         /// </summary>
         private static Vector3d NormalOf(IReadOnlyList<Point3d> vertices, IEnumerable<int[]> faces)
         {
-            var (sum, total) = (Vector3d.Zero, 0.0);
-            foreach (var face in faces)
+            var normals = faces.Select(face =>
             {
                 var corners = face.Select(v => vertices[v]).ToArray();
-                var area = PreviewGeometry.Newell(corners).Length;
-                sum += area * EnergyMapColours.Offset(corners) / EnergyMapColours.Lift;
-                total += area;
+                return PreviewGeometry.Newell(corners).Length * EnergyMapColours.Offset(corners) / EnergyMapColours.Lift;
+            }).ToArray();
+            static Vector3d Sum(IEnumerable<Vector3d> vectors) => vectors.Aggregate(Vector3d.Zero, (sum, n) => sum + n);
+            var total = normals.Sum(n => n.Length);
+            var mean = Sum(normals);
+            if (mean.Length <= 0.1 * total)
+            {
+                var largest = normals.MaxBy(n => n.Length);
+                mean = Sum(normals.Select(n => n * largest < 0 ? -n : n));
+                if (mean.Length <= 0.9 * total)
+                    return new Vector3d(0, 0, 1);
             }
-            return sum.Length > 0.1 * total ? sum / sum.Length : new Vector3d(0, 0, 1);
+            mean /= mean.Length;
+            return mean.Z < -0.5 ? -mean : mean;
         }
 
         /// <summary>The plane's directions right and up: up is world y on a floor (as in the Top view), world z on a wall.</summary>
@@ -224,10 +239,10 @@ namespace CompasAcoustics.Grasshopper
         public static Color Ink(Color background) => background.GetBrightness() > 0.5 ? Color.Black : Color.White;
 
         /// <summary>The text's directions seen from the side <paramref name="toCamera"/> points to: from behind they are turned, so that it is not mirrored.</summary>
-        public (Vector3d X, Vector3d Y, bool Behind) TextAxes(Vector3d toCamera)
+        public (Vector3d X, Vector3d Y, TextHorizontalAlignment Alignment) TextAxes(Vector3d toCamera)
         {
             var behind = toCamera * Normal < 0;
-            return (behind ? -X : X, Y, behind);
+            return (behind ? -X : X, Y, behind ? TextHorizontalAlignment.Right : TextHorizontalAlignment.Left);
         }
 
         private Mesh? _mesh;
@@ -252,10 +267,10 @@ namespace CompasAcoustics.Grasshopper
             var ink = Ink(Rhino.ApplicationSettings.AppearanceSettings.ViewportBackgroundColor);
             pipeline.DrawLines(_lines, ink, 1);
             var viewport = pipeline.Viewport;
-            var (x, y, behind) = TextAxes(viewport.IsParallelProjection ? -viewport.CameraDirection : viewport.CameraLocation - _origin);
+            var (x, y, alignment) = TextAxes(viewport.IsParallelProjection ? -viewport.CameraDirection : viewport.CameraLocation - _origin);
             foreach (var text in _texts)
                 pipeline.Draw3dText(text.Text, ink, new Plane(text.At, x, y), TextHeight, "Arial", false, false,
-                    behind ? TextHorizontalAlignment.Right : TextHorizontalAlignment.Left,
+                    alignment,
                     text.Above ? TextVerticalAlignment.Bottom : TextVerticalAlignment.Middle);
         }
     }

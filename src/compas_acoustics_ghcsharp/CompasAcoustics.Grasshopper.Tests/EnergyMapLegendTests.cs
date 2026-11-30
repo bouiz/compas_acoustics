@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
+using Rhino.DocObjects;
 using Rhino.Geometry;
 using Xunit;
 
@@ -99,6 +101,55 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
+        public void OnATallMap_TheGapIsStillOfTheShorterSide() =>
+            Assert.Equal(6.6, Legend(Floor(6, 10)).Corners[0].X, 9);
+
+        [Theory]
+        [InlineData(0.0)]
+        [InlineData(0.5)]
+        public void AWallWoundHalfEachWay_HasItsLegendInItsPlane(double angle)
+        {
+            var (along, up) = (new Vector3d(Math.Cos(angle), Math.Sin(angle), 0), new Vector3d(0, 0, 1));
+            var corner = new Point3d(7.3, -2.1, 0.4);
+            var wall = new[] { corner, corner + 5 * along, corner + 5 * along + 3 * up, corner + 3 * up };
+            foreach (var vertices in new[] { wall, wall.Select(p => new Point3d((float)p.X, (float)p.Y, (float)p.Z)).ToArray() })
+            {
+                var legend = Legend(vertices, faces: new[] { new[] { 0, 1, 2 }, new[] { 0, 3, 2 } });
+                Assert.Equal(1.0, Math.Abs(legend.Normal * Vector3d.CrossProduct(along, up)), 6);
+                Assert.Equal(1.0, legend.Y.Z, 6);
+            }
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void ARingOfLeaningWalls_IsReadFromAbove_WithTheBarOnTheRight(bool inward)
+        {
+            var v = new[]
+            {
+                new Point3d(-3, -3, 0), new Point3d(3, -3, 0), new Point3d(3, 3, 0), new Point3d(-3, 3, 0),
+                new Point3d(-4, -4, 3), new Point3d(4, -4, 3), new Point3d(4, 4, 3), new Point3d(-4, 4, 3),
+            };
+            var walls = new[] { new[] { 0, 1, 5, 4 }, new[] { 1, 2, 6, 5 }, new[] { 2, 3, 7, 6 }, new[] { 3, 0, 4, 7 } };
+            var legend = Legend(v, faces: inward ? walls.Select(w => Enumerable.Reverse(w).ToArray()).ToArray() : walls);
+            Near(new Vector3d(0, 0, 1), legend.Normal);
+            Near(new Vector3d(1, 0, 0), legend.X);
+            Assert.True(legend.Corners[0].X > 4);
+        }
+
+        [Fact]
+        public void TheNormal_IsWeightedByArea()
+        {
+            // a 10 x 10 m floor and a 1 m high upstand: the plane stays near the floor's
+            var v = new[]
+            {
+                new Point3d(0, 0, 0), new Point3d(10, 0, 0), new Point3d(10, 10, 0), new Point3d(0, 10, 0),
+                new Point3d(10, 10, 1), new Point3d(0, 10, 1),
+            };
+            Assert.True(Legend(v, faces: new[] { new[] { 0, 1, 2, 3 }, new[] { 3, 2, 4, 5 } }).Normal.Z > 0.99);
+        }
+
+        [Fact]
         public void AMapWithoutAnArea_HasNoLegend()
         {
             Assert.Null(EnergyMapLegend.Create(Array.Empty<Point3d>(), Array.Empty<int[]>(), Array.Empty<double>(), 0, 1, "dB(A)"));
@@ -145,6 +196,38 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Theory]
+        [InlineData(65.06, 65.14)]
+        [InlineData(61.26, 61.56)]
+        [InlineData(61.255, 61.655)]
+        [InlineData(-0.3, 0.1)]
+        public void OnANarrowScale_TheNumbersRise(double low, double high) => AssertRising(low, high);
+
+        [Fact]
+        public void TheNumbersRise_OnAnyScale()
+        {
+            var random = new Random(0);
+            for (var i = 0; i < 5000; i++)
+            {
+                var low = -20 + 120 * random.NextDouble();
+                AssertRising(low, low + Math.Pow(10, -2 + 4 * random.NextDouble()));
+            }
+        }
+
+        private static void AssertRising(double low, double high)
+        {
+            var labels = Labels(Legend(Floor(10, 6), new[] { low, high }, low, high)).Skip(1).ToArray();
+            var numbers = labels.Select(l => double.Parse(l, CultureInfo.InvariantCulture)).ToArray();
+            Assert.True(numbers.Zip(numbers.Skip(1)).All(n => n.First < n.Second), $"{low} to {high}: {string.Join(", ", labels)}");
+        }
+
+        [Fact]
+        public void TheEnds_KeepOneDecimal_UnlessTheScaleIsNarrow()
+        {
+            Assert.Equal("61.0", Labels(Legend(Floor(10, 6), new[] { 61.04, 61.54 }, 61.04, 61.54))[1]);
+            Assert.Equal("65.06", Labels(Legend(Floor(10, 6), new[] { 65.06, 65.14 }, 65.06, 65.14))[1]);
+        }
+
+        [Theory]
         [InlineData(40.0, 80.0, "40.0", "80.0")]
         [InlineData(35.0, 75.0, "<= 40.0", "80.0")]
         [InlineData(45.0, 85.0, "40.0", ">= 80.0")]
@@ -176,6 +259,20 @@ namespace CompasAcoustics.Grasshopper.Tests
             Assert.Equal(new[] { "dB(A)", "65.0" }, Labels(legend));
             Assert.Single(legend.Faces);
             Assert.All(legend.Colours, c => Assert.Equal(EnergyMapColours.Of(65, 65, 65), c));
+        }
+
+        [Fact]
+        public void AnEqualLevelWithPointsWithoutEnergy_SaysThatTheyGoBelowIt() =>
+            Assert.Equal(new[] { "dB(A)", "<= 65.0" }, Labels(Legend(Floor(10, 6), new[] { 65.0, double.NegativeInfinity }, 65, 65)));
+
+        [Theory]
+        [InlineData(65.0)]
+        [InlineData(double.NaN)]
+        public void ASingleBox_IsCentredOnTheEdge_InsideTheExtent(double level)
+        {
+            var legend = Legend(Floor(1, 1), new[] { level }, 65, 65);
+            Assert.Equal((0.35, 0.65), (Math.Round(legend.Corners.Min(c => c.Y), 9), Math.Round(legend.Corners.Max(c => c.Y), 9)));
+            Assert.True(legend.Extent.Min(p => p.Y) <= 0.35 && legend.Extent.Max(p => p.Y) >= 0.65);
         }
 
         [Fact]
@@ -220,11 +317,11 @@ namespace CompasAcoustics.Grasshopper.Tests
             var above = legend.TextAxes(new Vector3d(0.2, -0.5, 3));
             Near(new Vector3d(1, 0, 0), above.X);
             Near(new Vector3d(0, 1, 0), above.Y);
-            Assert.False(above.Behind);
+            Assert.Equal(TextHorizontalAlignment.Left, above.Alignment);
             var below = legend.TextAxes(new Vector3d(0.2, -0.5, -3));
             Near(new Vector3d(-1, 0, 0), below.X);
             Near(new Vector3d(0, 1, 0), below.Y);
-            Assert.True(below.Behind);
+            Assert.Equal(TextHorizontalAlignment.Right, below.Alignment);
         }
 
         [Fact]

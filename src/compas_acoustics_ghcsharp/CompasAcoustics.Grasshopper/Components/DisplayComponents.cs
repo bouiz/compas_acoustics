@@ -535,6 +535,11 @@ namespace CompasAcoustics.Grasshopper
                 return;
             }
             var range = Value<Interval>(access, "range");
+            if (range is Interval given && !EnergyMapColours.IsScale(given))
+            {
+                Warn("Input parameter 'range' needs two different, finite levels; the colours run between the lowest and highest level on the mesh.");
+                range = null;
+            }
             // a point every 'spacing': the faces of the mesh given (a plane of one face) split into grids
             var (corners, faceCorners) = EnergyMapColours.Subdivide(mesh.Vertices.ToPoint3dArray(),
                 mesh.Faces.Select(MeshConversion.Corners).ToArray(), spacing);
