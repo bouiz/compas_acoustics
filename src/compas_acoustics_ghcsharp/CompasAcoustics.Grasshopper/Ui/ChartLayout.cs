@@ -130,13 +130,29 @@ namespace CompasAcoustics.Grasshopper
             if (ticks.Length < 2 || finite.Length == 0)
                 return ticks;
             var step = ticks[1] - ticks[0];
+            // rounded as Linear's: 1.4 + 0.2 would be labelled 1.5999999999999999
+            var decimals = Ticks.Decimals(step);
             var margin = 0.05 * (ticks[^1] - ticks[0]);
             var padded = ticks.ToList();
             if (finite.Max() >= ticks[^1] - margin)
-                padded.Add(ticks[^1] + step);
+                padded.Add(Math.Round(ticks[^1] + step, decimals, MidpointRounding.ToEven));
             if (padLow && finite.Min() <= ticks[0] + margin)
-                padded.Insert(0, ticks[0] - step);
+                padded.Insert(0, Math.Round(ticks[0] - step, decimals, MidpointRounding.ToEven));
             return padded.ToArray();
+        }
+
+        /// <summary>The parts of a line between its points without a value (NaN), each drawn on its own.</summary>
+        internal static List<PointF[]> Runs(PointF[] line)
+        {
+            var runs = new List<PointF[]>();
+            for (var start = 0; start < line.Length; start++)
+            {
+                var run = line.Skip(start).TakeWhile(p => float.IsFinite(p.Y)).ToArray();
+                if (run.Length > 0)
+                    runs.Add(run);
+                start += run.Length;
+            }
+            return runs;
         }
 
         public static float Y(Chart chart, double value) => Y(chart.Plot, chart.YLow, chart.YHigh, value);
@@ -191,6 +207,13 @@ namespace CompasAcoustics.Grasshopper
             var ticks = FixedTicks(p, out integral) ?? (every.Length > 0 ? Ticks.ForValues(every, out integral) : new[] { 0.0, 1.0 });
             if (p.Name is not ("STI" or "LF"))
                 ticks = Padded(ticks, every, padLow: !ReverberationTimes.Contains(p.Name));
+            if (p.Name == "D50")
+            {
+                // a percentage; equal values leave one tick, which YAxis would widen past an end
+                ticks = ticks.Where(t => t is >= 0 and <= 100).ToArray();
+                if (ticks.Length < 2)
+                    ticks = Ticks.Linear(0, 100, out integral);
+            }
             var (yTicks, low, high, zero) = YAxis(plot, ticks, integral);
             var step = plot.Width / Math.Max(count, 1);
             var floor = zero ?? plot.Bottom;
@@ -203,9 +226,8 @@ namespace CompasAcoustics.Grasshopper
                     p.Frequencies[i], values[i]);
             }).ToList();
             var xTicks = bars.Select(b => new XTick(b.Bar.Left + b.Bar.Width / 2, b.Label)).ToList();
-            // a band without a value (NaN) leaves a gap in its line, not a point off the chart
-            var lines = rows.Select(r => bars.Take(r.Length).Select((b, i) => new PointF(b.Bar.Left + b.Bar.Width / 2, Y(plot, low, high, r[i])))
-                .Where(point => float.IsFinite(point.Y)).ToArray()).ToList();
+            // a band without a value stays in its line as NaN, where Runs leaves a gap
+            var lines = rows.Select(r => bars.Take(r.Length).Select((b, i) => new PointF(b.Bar.Left + b.Bar.Width / 2, Y(plot, low, high, r[i]))).ToArray()).ToList();
             var data = rows.Select(r => bars.Take(r.Length).Select((b, i) => (b.Frequency, r[i])).ToArray()).ToList();
             return new Chart(p.Title, plot, bars, lines, data, xTicks, yTicks, p.XUnit, p.YUnit, overall, zero, low, high,
                 p.Channels, Dots: true);

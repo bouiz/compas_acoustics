@@ -55,6 +55,11 @@ namespace CompasAcoustics.Grasshopper
         private WorkerClient? _client;
         private IWorkerProcess? _process;
         private bool _rejected;
+        // not _lock, which a start holds for as long as it takes
+        private readonly object _installLock = new();
+        private readonly List<string> _installLog = new();
+        private bool _installing;
+        private string? _installError;
 
         internal Worker(IProcessStarter starter, Func<Uri, string, WorkerClient> clientFactory, Func<string, string?> getEnv, string home,
             TimeSpan pingInterval)
@@ -132,6 +137,104 @@ namespace CompasAcoustics.Grasshopper
 
         /// <summary>Whether the last start failed because the worker's compas_acoustics or message schema does not fit the plugin's.</summary>
         public bool Incompatible { get; private set; }
+
+        // the installation
+
+        /// <summary>Raised when an installation starts, logs a line and ends (on the thread that did it).</summary>
+        public event Action? InstallChanged;
+
+        /// <summary>Whether an installation runs; until it ends no worker starts, as it replaces the worker's files.</summary>
+        public bool Installing
+        {
+            get
+            {
+                lock (_installLock)
+                    return _installing;
+            }
+        }
+
+        /// <summary>What the last installation did so far; empty before the first.</summary>
+        public string InstallLog
+        {
+            get
+            {
+                lock (_installLock)
+                    return string.Join("\n", _installLog);
+            }
+        }
+
+        /// <summary>Why the last installation failed; null after one that succeeded, and once a worker has started since.</summary>
+        public string? InstallError
+        {
+            get
+            {
+                lock (_installLock)
+                    return _installError;
+            }
+        }
+
+        /// <summary>
+        /// Run <paramref name="install"/>, which is given the log, in the background and start the new worker after it; not
+        /// while another installation runs.
+        /// </summary>
+        public void Install(Action<Action<string>> install)
+        {
+            lock (_installLock)
+            {
+                if (_installing)
+                    return;
+                _installing = true;
+                _installError = null;
+                _installLog.Clear();
+            }
+            InstallChanged?.Invoke();
+            Task.Run(() =>
+            {
+                string? error = null;
+                try
+                {
+                    install(LogInstall);
+                }
+                catch (Exception e)
+                {
+                    // not only WorkerException: a locked file or a missing program must end the run too
+                    error = e.Message;
+                    LogInstall(e.Message);
+                }
+                if (error == null)
+                    LogInstall("Starting the worker...");
+                // the installation ends once its worker has started, or failed to
+                lock (_lock)
+                {
+                    if (error == null)
+                        try
+                        {
+                            StopLocked();
+                            _ = Start(installed: true);
+                        }
+                        catch (Exception)
+                        {
+                            // LastError says why
+                        }
+                    lock (_installLock)
+                        (_installing, _installError) = (false, error);
+                }
+                InstallChanged?.Invoke();
+            });
+        }
+
+        private void LogInstall(string line)
+        {
+            lock (_installLock)
+                _installLog.Add(line);
+            InstallChanged?.Invoke();
+        }
+
+        private void RefuseWhileInstalling()
+        {
+            if (Installing)
+                throw new WorkerException("The worker is being installed: recompute when the Worker component says running.");
+        }
 
         // the calls
 
@@ -229,19 +332,25 @@ namespace CompasAcoustics.Grasshopper
         {
             lock (_lock)
             {
+                RefuseWhileInstalling();
                 StopLocked();
                 _ = Start();
             }
         }
 
-        private WorkerClient Start()
+        /// <param name="installed">The start an installation ends with, the only one while it runs.</param>
+        private WorkerClient Start(bool installed = false)
         {
+            if (!installed)
+                RefuseWhileInstalling();
             Starting = true;
             StateChanged?.Invoke();
             try
             {
                 var client = StartProcess();
                 (LastError, Incompatible, StartedAt) = (null, false, DateTime.Now);
+                lock (_installLock)
+                    _installError = null;
                 return client;
             }
             catch (WorkerException e)

@@ -363,6 +363,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         {
             "/ping" => FakeHandler.Pong(),
             "/api/info" => FakeHandler.Result(new Dictionary<string, object?> { ["compas_acoustics"] = Versions.Library, ["schema"] = Schema.Hash, ["hybrid"] = true }),
+            "/api/broken_off" => throw new HttpRequestException("connection reset"),
             _ => new HttpResponseMessage(HttpStatusCode.OK),
         };
 
@@ -467,6 +468,126 @@ namespace CompasAcoustics.Grasshopper.Tests
 
             Assert.Equal(new[] { "install" }, _installs);
             Assert.True(component.ControlEnabled("install"));
+        }
+
+        [Fact]
+        public void WhileInstalling_NothingStartsAWorker()
+        {
+            InstallAWorker();
+            using var release = new ManualResetEventSlim();
+            var component = Make(confirm: true, install: _ => release.Wait(TimeSpan.FromSeconds(10)));
+
+            component.OnButton("install");
+            try
+            {
+                foreach (var start in new Action[] { () => Worker.Instance.Call("version"), Worker.Instance.EnsureStarted, Worker.Instance.Restart })
+                    Assert.Contains("being installed", Assert.Throws<WorkerException>(start).Message);
+                Assert.Empty(_starter.Started);
+                Assert.Null(Worker.Instance.LastError);
+            }
+            finally
+            {
+                release.Set();
+            }
+            AwaitInstalled(component);
+
+            Assert.Equal(WorkerState.Running, Worker.Instance.State);
+            Assert.Single(_starter.Started);
+        }
+
+        [Fact]
+        public void ACallTheInstallationBreaksOff_IsNotSentToAnotherWorker()
+        {
+            InstallAWorker();
+            Worker.Instance.EnsureStarted();
+            using var release = new ManualResetEventSlim();
+            var component = Make(confirm: true, install: _ => release.Wait(TimeSpan.FromSeconds(10)));
+
+            component.OnButton("install");
+            try
+            {
+                Assert.Contains("being installed", Assert.Throws<WorkerException>(() => Worker.Instance.Call("broken_off")).Message);
+                Assert.Single(_starter.Started);
+            }
+            finally
+            {
+                release.Set();
+            }
+            AwaitInstalled(component);
+        }
+
+        [Fact]
+        public void WhileInstalling_RestartLeavesARunningWorker()
+        {
+            InstallAWorker();
+            Worker.Instance.EnsureStarted();
+            using var release = new ManualResetEventSlim();
+            var component = Make(confirm: true, install: _ => release.Wait(TimeSpan.FromSeconds(10)));
+
+            component.OnButton("install");
+            try
+            {
+                Assert.Throws<WorkerException>(Worker.Instance.Restart);
+                Assert.Equal(WorkerState.Running, Worker.Instance.State);
+            }
+            finally
+            {
+                release.Set();
+            }
+            AwaitInstalled(component);
+        }
+
+        [Fact]
+        public void EveryWorkerComponent_ShowsTheOneInstallation()
+        {
+            using var release = new ManualResetEventSlim();
+            var first = Make(confirm: true, install: log =>
+            {
+                log("fetching");
+                release.Wait(TimeSpan.FromSeconds(10));
+                throw new WorkerException("uv venv failed with exit code 3.");
+            });
+            var second = Make(confirm: true);
+
+            first.OnButton("install");
+            try
+            {
+                Assert.True(second.Installing);
+                Assert.False(second.ControlEnabled("install"));
+                Assert.False(second.ControlEnabled("restart"));
+                second.OnButton("install");
+            }
+            finally
+            {
+                release.Set();
+            }
+            AwaitInstalled(first);
+
+            Assert.Equal(new[] { "install" }, _installs);
+            // placed after the installation: it still has its log and its error
+            var third = Make(confirm: true);
+            Solve(third);
+            Assert.Equal("fetching\nuv venv failed with exit code 3.", Worker.Instance.InstallLog);
+            Assert.Equal(new[] { "uv venv failed with exit code 3." }, third.RuntimeMessages(GH_RuntimeMessageLevel.Error).ToArray());
+        }
+
+        [Fact]
+        public void TheInstallError_IsAWarningWhileAWorkerRuns_AndGoesWhenOneStarts()
+        {
+            InstallAWorker();
+            Worker.Instance.EnsureStarted();
+            var component = Make(confirm: true, install: _ => throw new WorkerException("python3.9 -I failed with exit code 3."));
+
+            component.OnButton("install");
+            AwaitInstalled(component);
+            Solve(component);
+            Assert.Empty(component.RuntimeMessages(GH_RuntimeMessageLevel.Error));
+            Assert.Equal(new[] { "python3.9 -I failed with exit code 3." }, component.RuntimeMessages(GH_RuntimeMessageLevel.Warning).ToArray());
+
+            Worker.Instance.Restart();
+            component.ClearRuntimeMessages();
+            Solve(component);
+            Assert.Empty(component.RuntimeMessages(GH_RuntimeMessageLevel.Warning));
         }
     }
 }

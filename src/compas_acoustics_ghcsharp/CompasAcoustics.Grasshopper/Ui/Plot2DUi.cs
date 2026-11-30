@@ -102,14 +102,13 @@ namespace CompasAcoustics.Grasshopper
             for (var c = 0; c < chart.Lines.Count; c++)
             {
                 var color = ChannelColors[c % ChannelColors.Length];
-                if (chart.Lines[c].Length > 1)
-                {
-                    using var pen = new Pen(color, chart.Dots ? 1.5f : 1);
-                    g.DrawLines(pen, chart.Lines[c]);
-                }
+                var runs = ChartLayout.Runs(chart.Lines[c]);
+                using (var pen = new Pen(color, chart.Dots ? 1.5f : 1))
+                    foreach (var run in runs.Where(r => r.Length > 1))
+                        g.DrawLines(pen, run);
                 if (chart.Dots)
                     using (var dot = new SolidBrush(color))
-                        foreach (var point in chart.Lines[c])
+                        foreach (var point in runs.SelectMany(r => r))
                             g.FillEllipse(dot, point.X - DotRadius, point.Y - DotRadius, 2 * DotRadius, 2 * DotRadius);
             }
             g.SmoothingMode = state;

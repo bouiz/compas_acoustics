@@ -19,6 +19,15 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
+        public void Padded_AddsARoundTick()
+        {
+            // 1.4 + 0.2 is 1.5999999999999999
+            Assert.Equal(1.6, ChartLayout.Padded(Ticks.Linear(0, 1.4), new[] { 1.4 }, padLow: false)[^1]);
+            var both = ChartLayout.Padded(Ticks.Linear(-0.6, 0.6), new[] { -0.6, 0.6 }, padLow: true);
+            Assert.Equal((-0.8, 0.8), (both[0], both[^1]));
+        }
+
+        [Fact]
         public void NiceStep_OfARangeOf7_Is1_AndOf12_Is2() { Assert.Equal(1.0, Ticks.NiceStep(7.0)); Assert.Equal(2.0, Ticks.NiceStep(12.0)); }
 
         [Fact]
@@ -102,13 +111,30 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
-        public void BandChart_WithANaNBandInOneInput_Builds()
+        public void BandChart_WithANaNBandInOneInput_LeavesAGapInItsLine()
         {
             var nan = T30.Select((v, i) => i == 2 ? double.NaN : v * 2).ToArray();
             var both = Bands("C50", Octaves, T30, null) with { Values = new[] { T30, nan }, Channels = new[] { "carpet", "concrete" } };
             var chart = ChartLayout.Build(both, Area);
             Assert.Equal(2, chart.Lines.Count);
             Assert.True(chart.YHigh >= 2 * T30.Max());
+            Assert.Equal(new[] { 7 }, ChartLayout.Runs(chart.Lines[0]).Select(r => r.Length));
+            Assert.Equal(new[] { 2, 4 }, ChartLayout.Runs(chart.Lines[1]).Select(r => r.Length));
+            Assert.All(ChartLayout.Runs(chart.Lines[1]).SelectMany(r => r), p => Assert.True(float.IsFinite(p.Y)));
+        }
+
+        [Theory]
+        [InlineData(95.0, 97.8, 99.9)]
+        [InlineData(0.2, 1.0, 5.0)]
+        [InlineData(0.0, 50.0, 100.0)]
+        [InlineData(100.0, 100.0, 100.0)]
+        [InlineData(0.0, 0.0, 0.0)]
+        public void D50_StaysWithin0And100Percent(double a, double b, double c)
+        {
+            var chart = ChartLayout.Build(Bands("D50", new[] { 125.0, 250, 500 }, new[] { a, b, c }, null, "D50 (%)"), Area);
+            Assert.InRange(chart.YLow, 0.0, new[] { a, b, c }.Min());
+            Assert.InRange(chart.YHigh, new[] { a, b, c }.Max(), 100.0);
+            Assert.True(chart.YHigh > chart.YLow);
         }
 
         [Fact]
