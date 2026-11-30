@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Changed `Binaural` and `Ambisonics` to render the source-receiver pairs on as many threads as fit in half the machine's memory at a pair's peak (it was a fixed 4 GB, which left responses longer than about 3 s on one thread whatever the machine); the responses are bit-identical.
 * Changed `Mono`, and with it the own reference of `Binaural` and `Ambisonics`, to search the image sources once when a default duration lengthens to the room's T30: the longer run takes the search of the one before (`ray_traced_run(searched=)`). The responses are bit-identical.
 
+### Fixed
+
+* Fixed simulations that overlap in one process, as two Simulate components running at once do in the worker, changing each other's results: pyroomacoustics seeds and draws process-wide, so a seeded `Mono`, `Binaural` or `Ambisonics` gave another random realization on each overlap, and at times a run failed on the octave bands of a room built meanwhile. One thread at a time now holds that state (`compas_acoustics.room.geometry.PRA_STATE`), from a run's seed to its last draw.
+
 ### Removed
 
 
