@@ -373,14 +373,9 @@ class _HybridMethod(SimulationMethod):
             )
             return self._response(core, item.key, item.source, item.receiver, generation)
 
-        # As many threads as keep the pairs' peak memory under 4 GB (about 17 arrays of (n_samples, num_delays) per
-        # pair; cap and estimate are the package's); results do not depend on the thread count and keep the pairs'
-        # order.
         longest = max(item.duration for item in inputs)
-        peak = 17 * np.ceil(longest * fs) * self.num_delays * 8
-        workers = max(1, min(len(inputs), os.cpu_count() or 1, int(4e9 // peak)))
         rirs = {}
-        with ThreadPoolExecutor(workers) as pool:
+        with ThreadPoolExecutor(_pair_threads(len(inputs), int(np.ceil(longest * fs)), self.num_delays)) as pool:
             futures = [pool.submit(rendered, item) for item in inputs]
             try:
                 for i, (item, future) in enumerate(zip(inputs, futures)):
@@ -495,6 +490,33 @@ class _HybridMethod(SimulationMethod):
             if conditions != {air}:
                 raise ValueError(f"the references were simulated in the air {conditions}, not {air}; the early field and the decay target must share it")
         return references, absorption, air, description, run
+
+
+def _pair_threads(pairs: int, samples: int, num_delays: int) -> int:
+    """The threads on which ``pairs`` pairs of ``samples`` samples render: one per pair and per core at most, and as
+    many as keep the pairs' peak memory, about 17 arrays of ``(samples, num_delays)`` each, within half the machine's.
+
+    Estimate and half are the package's choice. The responses do not depend on the count.
+    """
+    peak = 17 * samples * num_delays * 8
+    return max(1, min(pairs, os.cpu_count() or 1, int(_physical_memory() // 2 // peak)))
+
+
+def _physical_memory() -> int:
+    """The machine's memory in bytes."""
+    if os.name != "nt":
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    import ctypes
+
+    # MEMORYSTATUSEX of the Windows API
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+            (name, ctypes.c_ulonglong) for name in ("total", "available", "total_page", "available_page", "total_virtual", "available_virtual", "extended")
+        ]
+
+    status = Status(length=ctypes.sizeof(Status))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    return status.total
 
 
 _ENGINE_PARAMETERS = """
