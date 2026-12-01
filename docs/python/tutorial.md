@@ -69,6 +69,10 @@ results = analyser.analyse()
 analyser.print_table()
 ```
 
+`Analyser.plot` draws a parameter. It leaves space around the values, but keeps STI, LF and LFC within 0 to 1 and D50
+within 0 to 100 %. The level axis of `Analyser.plot_frequency_response` starts between -60 and -100 dB, depending on
+the deepest dip.
+
 ## Auralise
 
 [`Auraliser`][compas_acoustics.Auraliser] convolves the responses with an anechoic
@@ -77,6 +81,18 @@ recording, in the format of the responses: here binaural, for headphones.
 ```python
 speech = ca.Defaults().ANECHOIC_SOUNDFILES_LIBRARY_PATH + "/female_speech.wav"
 signal = ca.Auraliser(list(binaural.values()), anechoic_sounds=[speech]).convolve()
+```
+
+Every sound is brought to -23 LKFS (ITU-R BS.1770-4) before the convolution, so that the level differences between
+sources come from the simulation. Sounds shorter than 400 ms, or too quiet to measure, keep their level, with a
+warning. `integrated_loudness` measures a mono signal; import it from `compas_acoustics.auraliser`:
+
+```python
+import soundfile as sf
+from compas_acoustics.auraliser import integrated_loudness
+
+samples, sampling_rate = sf.read(speech)
+loudness = integrated_loudness(samples, sampling_rate)  # in LKFS, None if it cannot be measured
 ```
 
 Ambisonic responses are convolved the same way and give an ambisonic (AmbiX)

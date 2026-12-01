@@ -23,6 +23,19 @@ responsive, and no restart is needed afterwards.
 
 When a worker is installed already, Install asks before it replaces it.
 
+During an installation, every Worker component shows the same state, log and error, and Install and Restart are
+dimmed. No component can start a worker: one that needs a new worker says that the worker is being installed.
+Recompute it when the Worker component says *running*.
+
+## If an installation fails
+
+* If it fails before the old worker is stopped, for example because the computer is offline, the installed worker
+  stays.
+* If it fails after that, no worker is recorded: press **Install** again.
+
+The Worker component shows the error in red, or as a warning while a worker is running, until a worker starts. Its
+`log` output shows what the installation has done.
+
 If it says that Rhino's Python is not set up, open Rhino's ScriptEditor once, then press **Install** again.
 
 ## The worker

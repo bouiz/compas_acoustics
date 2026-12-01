@@ -40,6 +40,9 @@ response per source and receiver.
 | `Binaural` | A hybrid engine of image sources, edge diffraction and a directional feedback delay network, rendered for two ears with a measured head (Neumann KU 100). | Listening on headphones. Needs Python 3.11 or newer (the worker has it). |
 | `Ambisonics` | The same hybrid engine, rendered as an ambisonic signal (ACN/SN3D, AmbiX) of a chosen order. | Lateral energy (LF, LFC), and playback on a loudspeaker array through an ambisonic decoder elsewhere. |
 
+When a ray-traced run with the default duration is too short for the room, it is traced again with a longer one,
+without repeating the image source search.
+
 ## Room acoustic parameters
 
 The analyser derives these parameters (after ISO 3382) from an impulse response, per octave band.
@@ -61,7 +64,9 @@ The analyser derives these parameters (after ISO 3382) from an impulse response,
 ## Auralisation
 
 The auraliser convolves anechoic recordings (sound recorded without any room) with impulse responses and mixes the
-sources. It keeps the format of the responses: a mono response gives mono, a binaural one gives a two-channel file for
-headphones, an ambisonic one gives a multichannel file for an ambisonic decoder. There is no ambisonic-to-binaural
-decoder: for headphones, simulate with `Binaural`. The package bundles three anechoic recordings (see
+sources. Before the convolution it brings every recording to the same integrated loudness, -23 LKFS (ITU-R BS.1770-4),
+whatever the level setting, so that the level differences between sources come from the simulation and not from the
+recordings. Sounds shorter than 400 ms, or too quiet to measure, keep their level, with a warning. It keeps the format of the
+responses: a mono response gives mono, a binaural one gives a two-channel file for headphones, an ambisonic one gives a multichannel file for an ambisonic decoder. There is no ambisonic-to-binaural
+decoder: for headphones, simulate with `Binaural`. The package bundles five anechoic recordings (see
 [License and credits](license.md)).
