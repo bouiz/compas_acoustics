@@ -31,6 +31,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Merged the Install Worker component into Worker, which now has the buttons Install, Restart and Open log and the new output `log` (what the installation did). Install asks before it replaces an installed worker and starts the new one when it is done. Every Worker component shows the one installation and its log, and dims Install and Restart meanwhile; no component starts a worker until it ends. A reinstall that fails after it stopped the workers leaves no worker recorded, not a broken one, and its error shows until a worker starts (as a warning while one runs).
 
+* Changed `Binaural` and `Ambisonics` to render the source-receiver pairs on as many threads as fit in half the machine's memory at a pair's peak (it was a fixed 4 GB, which left responses longer than about 3 s on one thread whatever the machine); the responses are bit-identical.
+
+* Changed `Mono`, and with it the own reference of `Binaural` and `Ambisonics`, to search the image sources once when a default duration lengthens to the room's T30: the longer run takes the search of the one before (`ray_traced_run(searched=)`). The responses are bit-identical.
+
+* Changed `Mono` with ray tracing, and with it the own reference of `Binaural` and `Ambisonics`, to run a long image source search (estimated at 4 s or more for all sources) beside the ray trace, in up to one process per source with a core left to the trace (`compas_acoustics.room.search`, `ray_traced_run(search_processes=)`). The responses are bit-identical. The processes do not run the caller's script, so it needs no main guard, and they stop with the run, its cancellation, or the process that started them; where they cannot start, or fail (with a warning), the search runs in the process itself.
+
+### Fixed
+
+* Fixed simulations that overlap in one process, as two Simulate components running at once do in the worker, changing each other's results: pyroomacoustics seeds and draws process-wide, so a seeded `Mono`, `Binaural` or `Ambisonics` gave another random realization on each overlap, and at times a run failed on the octave bands of a room built meanwhile. One thread at a time now holds that state (`compas_acoustics.room.geometry.PRA_STATE`), from a run's seed to its last draw. A run that is cancelled while it waits to trace does not start its trace.
+
 ### Removed
 
 * Removed the Install Worker component: press Install on the Worker component.
