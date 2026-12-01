@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * The plots leave room between the values and their border: Plot 2D's charts (a reverberation time still starts at 0, and an impulse response in dB still runs from its floor to its peak), the Audio Player's waveform, and `Analyser`'s parameter plots and frequency response, whose level axis goes below -60 dB, to -100 dB at most, where a dip needs it. Scales with fixed limits keep them: in Plot 2D, STI and LF run from 0 to 1 and D50 from 0 to 100 %; `Analyser` limits STI, LF and LFC at 0 and 1 and D50 at 0 and 100 %. The 0 dB line of a frequency response in Plot 2D is a grid line as the others. Plot 2D's added ticks are rounded (1.6, not 1.5999999999999999).
 
+* Moved the Audio Player component from the Util panel to the Auralisation panel; its icon takes that panel's colour.
+
 * Merged the Install Worker component into Worker, which now has the buttons Install, Restart and Open log and the new output `log` (what the installation did). Install asks before it replaces an installed worker and starts the new one when it is done. Every Worker component shows the one installation and its log, and dims Install and Restart meanwhile; no component starts a worker until it ends. A reinstall that fails after it stopped the workers leaves no worker recorded, not a broken one, and its error shows until a worker starts (as a warning while one runs).
 
 ### Removed
