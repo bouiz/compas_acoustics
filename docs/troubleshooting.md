@@ -12,17 +12,17 @@ answer within ... s*.
 **Cause:** the worker's Python environment is missing or broken, often after an interrupted first installation
 (it downloads several GB), or something blocks local connections on `127.0.0.1`.
 
-**Fix:** press **Install** on the Install Worker component and wait until it says *installed*. Check that a firewall or
+**Fix:** press **Install** on the Worker component and wait until it says *running*. Check that a firewall or
 security tool allows Rhino's local connections. The log names the Python it tried to start.
 
-## "Use Install Worker again"
+## "Press Install on the Worker component again"
 
-**Symptom:** *is not this version's*, *runs compas_acoustics <version>* or *schema mismatch: use Install Worker again*.
+**Symptom:** *is not this version's*, *runs compas_acoustics <version>* or *schema mismatch: press Install*.
 
 **Cause:** the plugin and the worker come from different releases, for example after updating only one of them, or
 `COMPAS_ACOUSTICS_WORKER_PYTHON` points at an environment with another version.
 
-**Fix:** press **Install** on the Install Worker component, which installs the plugin's version. If you set
+**Fix:** press **Install** on the Worker component, which installs the plugin's version. If you set
 `COMPAS_ACOUSTICS_WORKER_PYTHON`, install the same `compas_acoustics` version there or unset it.
 
 ## Binaural or Ambisonics is missing in Python
@@ -71,5 +71,5 @@ files from *File > Special Folders > User Object Folder*, remove extra folders l
 
 * The worker's log: right-click any component, **Open worker log**. It is a temporary file named
   `compas_acoustics_worker_<process>.log`, one per Rhino session.
-* The installation's log: the `log` output of the Install Worker component.
+* The installation's log: the `log` output of the Worker component.
 * The worker's environment: `~/.compas_acoustics/worker.json` names its Python.
