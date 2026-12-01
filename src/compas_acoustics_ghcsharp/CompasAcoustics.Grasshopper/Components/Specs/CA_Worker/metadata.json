@@ -2,7 +2,7 @@
     "name": "Worker",
     "nickname": "Worker",
     "subcategory": "Util",
-    "description": "The compas_acoustics worker, the Python that runs every simulation and analysis: its state, its Python, its version and whether its schema matches this plugin. Restart stops and starts it; Open log opens what it printed.",
+    "description": "The compas_acoustics worker, the Python that runs every simulation and analysis: its state, its Python, its version and whether its schema matches this plugin. Install creates the worker with a compas_acoustics version this plugin works with (and the same message schema) and starts it; it replaces an installed worker, after asking, and the first time it can download several GB and take a few minutes. Restart stops and starts the worker; Open log opens what it printed.",
     "exposure": 2,
     "ports": {
         "inputParameters": [],
@@ -18,6 +18,10 @@
             {
                 "name": "running",
                 "description": "Whether the worker runs."
+            },
+            {
+                "name": "log",
+                "description": "What the installation did so far; empty before Install is pressed."
             }
         ]
     }

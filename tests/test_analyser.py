@@ -719,3 +719,20 @@ def test_the_export_keeps_the_stored_values(tmp_path):
     rows = list(csv.reader(open(tmp_path / "a.csv")))
     assert [float(v) for v in rows[1][1:]] == data["Ts"] + [data["Ts_overall"]]
     assert any(len(v.split(".")[1]) == 4 for v in rows[1][1:-1])
+
+
+@pytest.mark.parametrize("second, bottom", [(0.0, -60.0), (1.0, -100.0)])
+def test_the_frequency_plot_goes_no_lower_than_100_db_below_its_peak(monkeypatch, second, bottom):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    plt.switch_backend("Agg")
+    monkeypatch.setattr(plt, "show", lambda: None)
+    # two equal taps 1 ms apart cancel at 500 Hz and its odd multiples; one tap is flat
+    fs = Defaults().SAMPLING_RATE
+    ir = np.zeros(fs)
+    ir[100] = 1.0
+    ir[100 + fs // 1000] = second
+    try:
+        Analyser(ir).plot_frequency_response()
+        assert plt.gca().get_ylim() == (bottom, 10.0)
+    finally:
+        plt.close("all")

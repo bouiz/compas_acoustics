@@ -19,6 +19,15 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
+        public void Padded_AddsARoundTick()
+        {
+            // 1.4 + 0.2 is 1.5999999999999999
+            Assert.Equal(1.6, ChartLayout.Padded(Ticks.Linear(0, 1.4), new[] { 1.4 }, padLow: false)[^1]);
+            var both = ChartLayout.Padded(Ticks.Linear(-0.6, 0.6), new[] { -0.6, 0.6 }, padLow: true);
+            Assert.Equal((-0.8, 0.8), (both[0], both[^1]));
+        }
+
+        [Fact]
         public void NiceStep_OfARangeOf7_Is1_AndOf12_Is2() { Assert.Equal(1.0, Ticks.NiceStep(7.0)); Assert.Equal(2.0, Ticks.NiceStep(12.0)); }
 
         [Fact]
@@ -68,6 +77,89 @@ namespace CompasAcoustics.Grasshopper.Tests
 
         private static readonly double[] Octaves = { 125, 250, 500, 1000, 2000, 4000, 8000 };
         private static readonly double[] T30 = { 0.98, 1.17, 1.69, 1.94, 2.16, 1.77, 1.15 };
+
+        [Fact]
+        public void BandChart_DrawsALinePerRow_TicksOverEveryRow()
+        {
+            var both = Bands("T30", Octaves, T30, null) with { Values = new[] { T30, T30.Select(v => v * 2).ToArray() }, Channels = new[] { "carpet", "concrete" } };
+            var chart = ChartLayout.Build(both, Area);
+            Assert.Equal(2, chart.Lines.Count);
+            Assert.All(chart.Lines, line => Assert.Equal(7, line.Length));
+            Assert.True(chart.YHigh >= 2 * T30.Max());
+            Assert.Equal(T30.Select(v => (double)ChartLayout.Y(chart, 2 * v)), chart.Lines[1].Select(p => (double)p.Y), new Close(1e-3));
+            Assert.True(chart.Dots);
+        }
+
+        [Fact]
+        public void Legend_RightAlignsLabelsInsideThePlot_StackedDown()
+        {
+            var (corners, shown) = ChartLayout.Legend(new RectangleF(10, 20, 300, 160), new[] { new SizeF(40, 8), new SizeF(90, 8) });
+            Assert.Equal(new[] { new PointF(267, 23), new PointF(217, 31) }, corners);
+            Assert.Equal(2, shown);
+        }
+
+        [Fact]
+        public void Legend_ShowsTheLabelsThatFit_AndKeepsWideOnesInsideThePlot()
+        {
+            var plot = new RectangleF(10, 20, 300, 160);
+            var (corners, shown) = ChartLayout.Legend(plot, Enumerable.Repeat(new SizeF(40, 9.2f), 24).ToList());
+            // 154 px hold 16 lines: 15 labels and the line that counts the others
+            Assert.Equal(15, shown);
+            Assert.True(corners[shown - 1].Y + 2 * 9.2f <= plot.Bottom - 3 + 1e-3);
+            var (wide, _) = ChartLayout.Legend(plot, new[] { new SizeF(400, 9) });
+            Assert.Equal(plot.Left + 3, wide[0].X);
+        }
+
+        [Fact]
+        public void BandChart_WithANaNBandInOneInput_LeavesAGapInItsLine()
+        {
+            var nan = T30.Select((v, i) => i == 2 ? double.NaN : v * 2).ToArray();
+            var both = Bands("C50", Octaves, T30, null) with { Values = new[] { T30, nan }, Channels = new[] { "carpet", "concrete" } };
+            var chart = ChartLayout.Build(both, Area);
+            Assert.Equal(2, chart.Lines.Count);
+            Assert.True(chart.YHigh >= 2 * T30.Max());
+            Assert.Equal(new[] { 7 }, ChartLayout.Runs(chart.Lines[0]).Select(r => r.Length));
+            Assert.Equal(new[] { 2, 4 }, ChartLayout.Runs(chart.Lines[1]).Select(r => r.Length));
+            Assert.All(ChartLayout.Runs(chart.Lines[1]).SelectMany(r => r), p => Assert.True(float.IsFinite(p.Y)));
+        }
+
+        [Theory]
+        [InlineData(95.0, 97.8, 99.9)]
+        [InlineData(0.2, 1.0, 5.0)]
+        [InlineData(45.6, 44.1, 70.9)]
+        [InlineData(0.0, 50.0, 100.0)]
+        [InlineData(100.0, 100.0, 100.0)]
+        [InlineData(0.0, 0.0, 0.0)]
+        public void D50_RunsFrom0To100Percent(double a, double b, double c)
+        {
+            var chart = ChartLayout.Build(Bands("D50", new[] { 125.0, 250, 500 }, new[] { a, b, c }, null, "D50 (%)"), Area);
+            Assert.Equal((0.0, 100.0), (chart.YLow, chart.YHigh));
+            Assert.Equal(new[] { "0", "20", "40", "60", "80", "100" }, chart.YTicks.Select(t => t.Text));
+        }
+
+        [Fact]
+        public void OverlaidOveralls_AreInTheLegend_NotInTheReadout()
+        {
+            var both = Bands("T30", Octaves, T30, null) with
+            {
+                Values = new[] { T30, T30.Select(v => v * 2).ToArray() }, Channels = new[] { "carpet", "concrete" }, Overalls = new double?[] { 1.75, null },
+            };
+            var chart = ChartLayout.Build(both, Area);
+            Assert.Equal(new[] { "carpet, overall 1.75", "concrete" }, chart.Legend);
+            var bar = chart.Bars[3];
+            Assert.Equal("1000 Hz: carpet 1.94, concrete 3.88", ChartLayout.Readout(chart, new PointF(bar.Bar.Left + bar.Bar.Width / 2, chart.Plot.Top + 5)));
+            // a single chart's legend is its channels
+            Assert.Equal(new[] { "left", "right" }, ChartLayout.Build(both with { Channels = new[] { "left", "right" }, Overalls = Array.Empty<double?>() }, Area).Legend);
+        }
+
+        [Fact]
+        public void Readout_OfOverlaidBands_ListsEachSeries()
+        {
+            var both = Bands("T30", Octaves, T30, null) with { Values = new[] { T30, T30.Select(v => v * 2).ToArray() }, Channels = new[] { "carpet", "concrete" } };
+            var chart = ChartLayout.Build(both, Area);
+            var bar = chart.Bars[3];
+            Assert.Equal("1000 Hz: carpet 1.94, concrete 3.88", ChartLayout.Readout(chart, new PointF(bar.Bar.Left + bar.Bar.Width / 2, chart.Plot.Top + 5)));
+        }
 
         [Fact]
         public void BandsAreDotsJoinedByALine_HalfABandFromEachSide()
@@ -225,7 +317,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
-        public void ALevelInDb_RunsFromItsFloorAtTheBottomToItsPeakAtTheTop()
+        public void ATimeResponseInDb_RunsFromItsFloorToItsPeak_WithoutHeadroom()
         {
             var random = new Random(0);
             var raw = Enumerable.Range(0, 4800).Select(i => (random.NextDouble() - 0.5) * Math.Exp(-i / 500.0)).ToArray();
@@ -235,10 +327,40 @@ namespace CompasAcoustics.Grasshopper.Tests
                 Enumerable.Range(0, 4800).Select(i => i / 48000.0).ToArray(), new[] { level }, null, Array.Empty<string>());
             var chart = ChartLayout.Build(curve, Area);
             Assert.Equal(new[] { "-100", "-80", "-60", "-40", "-20", "0" }, chart.YTicks.Select(t => t.Text));
+            Assert.Equal((-100.0, 0.0), (chart.YLow, chart.YHigh));
             var line = Assert.Single(chart.Lines);
-            Assert.Equal(chart.Plot.Top, line.Min(p => p.Y), 3);
-            Assert.Equal(chart.Plot.Bottom, line.Max(p => p.Y), 3);
-            Assert.Null(chart.ZeroY);
+            Assert.Equal(ChartLayout.Y(chart, 0), line.Min(p => p.Y), 3);
+            Assert.Equal(ChartLayout.Y(chart, -100), line.Max(p => p.Y), 3);
+            Assert.Equal((chart.Plot.Top, chart.Plot.Bottom), (line.Min(p => p.Y), line.Max(p => p.Y)));
+        }
+
+        [Fact]
+        public void AFrequencyResponse_OnTheTicks_IsPaddedAStepAtEachEnd_AndAClearOneIsNot()
+        {
+            var frequencies = Enumerable.Range(0, 500).Select(i => 20 * Math.Pow(1000, i / 499.0)).ToArray();
+            ParameterGoo.Content Level(Func<double, double> level) => new("FR", "Frequency Response, 1/3 octave", "Frequency (Hz)", "Level (dB)", "log",
+                frequencies, new[] { frequencies.Select(level).ToArray() }, null, Array.Empty<string>());
+            var touching = ChartLayout.Build(Level(f => -10 * Math.Log10(f / 20)), Area);
+            Assert.Equal((-35.0, 5.0), (touching.YLow, touching.YHigh));
+            // 0 dB is a grid line as the others, not the zero line of an amplitude
+            Assert.Contains("0", touching.YTicks.Select(t => t.Text));
+            Assert.Null(touching.ZeroY);
+            var line = Assert.Single(touching.Lines);
+            Assert.True(line.Min(p => p.Y) > touching.Plot.Top && line.Max(p => p.Y) < touching.Plot.Bottom);
+            // from -2 to -28 dB: more than 5 % of the range from either end of -30 to 0, already clear of the frame
+            var clear = ChartLayout.Build(Level(f => -2 - 26 * Math.Log10(f / 20) / 3), Area);
+            Assert.Equal((-30.0, 0.0), (clear.YLow, clear.YHigh));
+        }
+
+        [Fact]
+        public void AnAmplitudeAtItsTicks_IsPaddedAStepAtBothEnds_AndStaysSymmetric()
+        {
+            var times = Enumerable.Range(0, 101).Select(i => i / 100.0).ToArray();
+            var curve = new ParameterGoo.Content("IR", "Impulse Response", "Time (s)", "Amplitude", "linear", times,
+                new[] { times.Select(t => t < 0.5 ? 1.0 : -0.4).ToArray() }, null, Array.Empty<string>());
+            var chart = ChartLayout.Build(curve, Area);
+            Assert.Equal((-1.5, 1.5), (chart.YLow, chart.YHigh));
+            Assert.Equal(chart.Plot.Top + chart.Plot.Height / 2, chart.ZeroY!.Value, 3);
         }
 
         [Fact]
@@ -400,6 +522,100 @@ namespace CompasAcoustics.Grasshopper.Tests
             var warnings = new System.Collections.Generic.List<string>();
             Assert.Single(PlotSelection.Select(new[] { Curve("FR", "log") }, "T30", warnings.Add));
             Assert.Empty(warnings);
+        }
+
+        private static ParameterGoo.Content T30(string scene, string pair, double? overall = null, double scale = 1) =>
+            P("T30") with { Values = new[] { new[] { 1.0 * scale, 2.0 * scale } }, Overall = overall, Scene = scene, Pair = pair };
+
+        [Fact]
+        public void Overlay_TwoScenesOfOnePair_IsOneChartWithASeriesPerScene()
+        {
+            var chart = Assert.Single(PlotSelection.Overlay(new[] { T30("carpet", "a to rec", 1.5), T30("concrete", "a to rec", 3.0, 2) }));
+            Assert.Equal(new[] { new[] { 1.0, 2.0 }, new[] { 2.0, 4.0 } }, chart.Values);
+            Assert.Equal(new[] { "carpet", "concrete" }, chart.Channels);
+            Assert.Equal(new double?[] { 1.5, 3.0 }, chart.Overalls);
+            Assert.Null(chart.Overall);
+            Assert.Equal("T30 title - a to rec", chart.Title);
+        }
+
+        [Fact]
+        public void Overlay_PairsOfOneScene_AreLabelledByPair() =>
+            Assert.Equal(new[] { "a to rec", "b to rec" }, Assert.Single(PlotSelection.Overlay(new[] { T30("carpet", "a to rec"), T30("carpet", "b to rec") })).Channels);
+
+        [Fact]
+        public void Overlay_ScenesAndPairs_LabelBoth()
+        {
+            var data = new[] { T30("carpet", "a to rec"), T30("carpet", "b to rec"), T30("concrete", "a to rec"), T30("concrete", "b to rec") };
+            Assert.Equal(new[] { "carpet: a to rec", "carpet: b to rec", "concrete: a to rec", "concrete: b to rec" }, Assert.Single(PlotSelection.Overlay(data)).Channels);
+        }
+
+        [Theory]
+        [InlineData("carpet", "a to rec", "T30 title - carpet: a to rec")]
+        [InlineData("", "a to rec", "T30 title - a to rec")]
+        [InlineData("", "", "T30 title")]
+        public void Overlay_OneInput_KeepsItsChart_TitledWithItsLabel(string scene, string pair, string title)
+        {
+            var chart = Assert.Single(PlotSelection.Overlay(new[] { T30(scene, pair, 1.5) }));
+            Assert.Equal(title, chart.Title);
+            Assert.Equal(1.5, chart.Overall);
+            Assert.Equal(new[] { new[] { 1.0, 2.0 } }, chart.Values);
+        }
+
+        [Fact]
+        public void Overlay_AMergedChart_IsTitledWithWhatItsInputsShare()
+        {
+            Assert.Equal("T30 title - carpet", Assert.Single(PlotSelection.Overlay(new[] { T30("carpet", "a to rec"), T30("carpet", "b to rec") })).Title);
+            Assert.Equal("T30 title", Assert.Single(PlotSelection.Overlay(new[] { T30("carpet", "a to rec"), T30("concrete", "b to rec") })).Title);
+            // two scenes of different lengths: their curves cannot share an axis, and each chart still names its scene
+            ParameterGoo.Content Ir(string scene, string pair, double end) =>
+                Curve("IR", "linear") with { Frequencies = new[] { 0.0, end }, Scene = scene, Pair = pair };
+            var charts = PlotSelection.Overlay(new[] { Ir("carpet", "a to rec", 1), Ir("carpet", "b to rec", 1), Ir("concrete", "a to rec", 2), Ir("concrete", "b to rec", 2) });
+            Assert.Equal(new[] { "IR title - carpet", "IR title - concrete" }, charts.Select(c => c.Title));
+            Assert.All(charts, c => Assert.Equal(new[] { "a to rec", "b to rec" }, c.Channels));
+        }
+
+        [Fact]
+        public void Overlay_KeepsDifferentGridsApart()
+        {
+            var shorter = Curve("EDC", "linear") with { Scene = "carpet" };
+            var longer = Curve("EDC", "linear") with { Frequencies = new[] { 0.0, 2.0 }, Scene = "concrete" };
+            var charts = PlotSelection.Overlay(new[] { shorter, longer });
+            Assert.Equal(new[] { "EDC title - carpet", "EDC title - concrete" }, charts.Select(c => c.Title));
+        }
+
+        [Fact]
+        public void Overlay_NamesEachChannelOfAnInput()
+        {
+            var binaural = Curve("FR", "log") with { Values = new[] { new[] { 0.0, -3.0 }, new[] { -1.0, -4.0 } }, Channels = new[] { "left", "right" }, Scene = "binaural" };
+            var mono = Curve("FR", "log") with { Scene = "mono" };
+            var chart = Assert.Single(PlotSelection.Overlay(new[] { binaural, mono }));
+            Assert.Equal(new[] { "binaural left", "binaural right", "mono" }, chart.Channels);
+            Assert.Equal(3, chart.Values.Length);
+        }
+
+        [Fact]
+        public void Overlay_NumbersInputsItCannotTellApart()
+        {
+            Assert.Equal(new[] { "1", "2" }, Assert.Single(PlotSelection.Overlay(new[] { T30("", "a to rec"), T30("", "a to rec") })).Channels);
+            var twice = new[] { T30("carpet", "a to rec"), T30("carpet", "a to rec"), T30("concrete", "a to rec") };
+            Assert.Equal(new[] { "carpet (1)", "carpet (2)", "concrete" }, Assert.Single(PlotSelection.Overlay(twice)).Channels);
+        }
+
+        [Fact]
+        public void Overlay_DifferentParameters_StayApart_InInputOrder()
+        {
+            var charts = PlotSelection.Overlay(new[] { T30("carpet", "a to rec"), P("EDT") with { Scene = "carpet", Pair = "a to rec" }, T30("concrete", "a to rec") });
+            Assert.Equal(new[] { "T30", "EDT" }, charts.Select(c => c.Name));
+            Assert.Equal(2, charts[0].Values.Length);
+        }
+
+        [Fact]
+        public void Plot2D_TwoAnalysersOfOneParameter_DrawOneChart()
+        {
+            var plot = new Plot2DComponent();
+            Solve(plot, T30("carpet", "a to rec", 1.5), T30("concrete", "a to rec", 3.0, 2));
+            var chart = Assert.Single(plot.Charts);
+            Assert.Equal(2, chart.Values.Length);
         }
 
         [Fact]

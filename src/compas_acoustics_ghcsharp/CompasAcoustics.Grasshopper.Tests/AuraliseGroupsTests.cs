@@ -50,11 +50,64 @@ namespace CompasAcoustics.Grasshopper.Tests
             var chosen = FourPairs().Where(p => p.Source == 1).ToList();
             IDictionary<string, object?> Signal(string label, int rate) =>
                 new Dictionary<string, object?> { ["label"] = label, ["audio"] = new AudioData { SamplingRate = rate, Format = "mono", Shape = { 1 }, Samples = { 0.5 } } };
-            var (signals, formats) = AuraliseGroups.Trees(new[] { Signal("1_1", 44100), Signal("0_1", 48000) }, chosen);
+            var (signals, formats) = AuraliseGroups.Trees(new[] { Signal("1_1", 44100), Signal("0_1", 48000) }, AuraliseGroups.Groups(chosen));
             Assert.Equal(new[] { "{0;1}", "{1;1}" }, signals.Paths.Select(p => p.ToString()).OrderBy(p => p));
             Assert.Equal(48000, signals.Branch(new GH_Path(0, 1)).Single().SamplingRate);
             Assert.Equal(44100, signals.Branch(new GH_Path(1, 1)).Single().SamplingRate);
             Assert.Equal(new[] { "mono", "mono" }, formats);
+        }
+
+        private static long[] Indices(object? group) => ((IEnumerable<object?>)group!).Select(Convert.ToInt64).ToArray();
+
+        [Fact]
+        public void Trees_PutsAMixInTheBranchOfItsReceiver()
+        {
+            IDictionary<string, object?> Signal(string label) =>
+                new Dictionary<string, object?> { ["label"] = label, ["audio"] = new AudioData { SamplingRate = 48000, Format = "mono", Shape = { 1 }, Samples = { 0.5 } } };
+            var (signals, _) = AuraliseGroups.Trees(new[] { Signal("1"), Signal("0") }, AuraliseGroups.Groups(FourPairs()));
+            Assert.Equal(new[] { "{0}", "{1}" }, signals.Paths.Select(p => p.ToString()).OrderBy(p => p));
+        }
+
+        [Fact]
+        public void Groups_OneSource_IsPairs()
+        {
+            var chosen = PairChoice.Number(new[] { Ir("r0", "a"), Ir("r1", "a") });
+            Assert.False(AuraliseGroups.Mixes(chosen));
+            var groups = AuraliseGroups.Groups(chosen);
+            Assert.Equal(new[] { "0_0", "1_0" }, groups.Select(AuraliseGroups.LabelOf));
+            Assert.Equal(new[] { "{0;0}", "{1;0}" }, groups.Select(g => AuraliseGroups.PathOf(g).ToString()));
+        }
+
+        [Fact]
+        public void Groups_AllAndAll_MixPerReceiver_ReferenceEveryReceiver()
+        {
+            var all = FourPairs();
+            Assert.True(AuraliseGroups.Mixes(all));
+            var (groups, labels, reference) = AuraliseGroups.MixRequest(all, all);
+            Assert.Equal(new[] { "0", "1" }, labels);
+            Assert.Equal(new[] { new long[] { 0, 1 }, new long[] { 2, 3 } }, groups.Select(Indices));
+            Assert.Equal(new[] { new long[] { 0, 1 }, new long[] { 2, 3 } }, reference!.Select(Indices));
+            Assert.Equal(new[] { "{0}", "{1}" }, AuraliseGroups.Groups(all).Select(g => AuraliseGroups.PathOf(g).ToString()));
+        }
+
+        [Fact]
+        public void MixRequest_OneReceiverChosen_ReferenceKeepsEveryReceiver()
+        {
+            var all = FourPairs();
+            var (groups, labels, reference) = AuraliseGroups.MixRequest(all, all.Where(p => p.Receiver == 1).ToList());
+            Assert.Equal(new[] { "1" }, labels);
+            Assert.Equal(new[] { new long[] { 2, 3 } }, groups.Select(Indices));
+            Assert.Equal(2, reference!.Count);
+        }
+
+        [Fact]
+        public void MixRequest_OneSourceChosen_HasNoReference()
+        {
+            var all = FourPairs();
+            var (groups, labels, reference) = AuraliseGroups.MixRequest(all, all.Where(p => p.Source == 1).ToList());
+            Assert.Equal(new[] { "0_1", "1_1" }, labels);
+            Assert.Equal(new[] { new long[] { 1 }, new long[] { 3 } }, groups.Select(Indices));
+            Assert.Null(reference);
         }
 
         [Fact]
@@ -350,8 +403,8 @@ namespace CompasAcoustics.Grasshopper.Tests
         public void Auralise_NoSound_WarnsAndCallsNoWorker(string sound)
         {
             var irs = new GH_Structure<ImpulseResponseGoo>();
-            irs.Append(AuraliseGroupsTests.Ir("rec", "a"), new GH_Path(0));
-            irs.Append(AuraliseGroupsTests.Ir("rec", "b"), new GH_Path(0));
+            irs.Append(AuraliseGroupsTests.Ir("near", "a"), new GH_Path(0));
+            irs.Append(AuraliseGroupsTests.Ir("far", "a"), new GH_Path(0));
             var access = new FakeAccess();
             access.Trees["irs"] = irs;
             var auralise = new AuraliseComponent();
@@ -365,7 +418,7 @@ namespace CompasAcoustics.Grasshopper.Tests
             Assert.Empty(auralise.RuntimeMessages(GH_RuntimeMessageLevel.Error));
             Assert.Empty(_calls);
             // the pairs are numbered all the same: the dropdowns offer them before a sound is chosen
-            Assert.Equal(new[] { "All", "0: a", "1: b" }, auralise.OptionsOf(SceneIndices.SourceDropdown).labels);
+            Assert.Equal(new[] { "All", "0: near", "1: far" }, auralise.OptionsOf(SceneIndices.ReceiverDropdown).labels);
         }
 
         private IList<object?> AwaitCall(string path)
@@ -403,11 +456,68 @@ namespace CompasAcoustics.Grasshopper.Tests
             irs.Append(AuraliseGroupsTests.Ir("rec", "b"), new GH_Path(0));
             var access = new FakeAccess();
             access.Trees["irs"] = irs;
+            access.Lists["source_idx"] = new List<int> { 1 };
             var auralise = new AuraliseComponent();
             Solve(auralise, access);
             var warning = Assert.Single(auralise.RuntimeMessages(GH_RuntimeMessageLevel.Warning));
             Assert.Contains("Source", warning);
             Assert.Empty(_calls);
+        }
+
+        private static bool AddsTheSources(string message) => message.Contains("added at each receiver");
+
+        [Fact]
+        public void Auralise_All_WithEverySourceSounding_SendsOneGroupPerReceiverAndANote()
+        {
+            var irs = new GH_Structure<ImpulseResponseGoo>();
+            irs.Append(AuraliseGroupsTests.Ir("rec", "a", Path.Combine("sounds", "viola.wav")), new GH_Path(0));
+            irs.Append(AuraliseGroupsTests.Ir("rec", "b", Path.Combine("sounds", "guitar.wav")), new GH_Path(0));
+            var access = new FakeAccess();
+            access.Trees["irs"] = irs;
+            access.Items["sound"] = "female_speech";
+            var auralise = new AuraliseComponent();
+            Solve(auralise, access);
+            Assert.Contains(auralise.RuntimeMessages(GH_RuntimeMessageLevel.Remark), AddsTheSources);
+            var call = _calls.AwaitSingle();
+            Assert.Equal("/api/auralise", call.path);
+            var args = (IList<object?>)call.payload!["args"]!;
+            // a mix takes no sound of Auralise's: a file of its that has moved must not fail the mix
+            Assert.Null(args[1]);
+            var group = Assert.Single((IEnumerable<object?>)args[2]!);
+            Assert.Equal(new long[] { 0, 1 }, ((IEnumerable<object?>)group!).Select(Convert.ToInt64));
+            Assert.Equal(new object?[] { "0" }, (IEnumerable<object?>)args[3]!);
+            Assert.NotNull(((IDictionary<string, object?>)call.payload!["kwargs"]!)["reference"]);
+        }
+
+        [Fact]
+        public void Auralise_Mix_ErrorsWhenASourceHasNoSound_EvenWithAuralisesSound()
+        {
+            var irs = new GH_Structure<ImpulseResponseGoo>();
+            irs.Append(AuraliseGroupsTests.Ir("rec", "a", Path.Combine("sounds", "viola.wav")), new GH_Path(0));
+            irs.Append(AuraliseGroupsTests.Ir("rec", "b"), new GH_Path(0));
+            var access = new FakeAccess();
+            access.Trees["irs"] = irs;
+            access.Items["sound"] = "female_speech";
+            var auralise = new AuraliseComponent();
+            Solve(auralise, access);
+            Assert.Contains("source 'b' has none", Assert.Single(auralise.RuntimeMessages(GH_RuntimeMessageLevel.Error)));
+            Assert.Empty(_calls);
+        }
+
+        [Fact]
+        public void Auralise_OneSourceScene_AllAndAll_NoNote()
+        {
+            var irs = new GH_Structure<ImpulseResponseGoo>();
+            irs.Append(AuraliseGroupsTests.Ir("rec", "a", Path.Combine("sounds", "viola.wav")), new GH_Path(0));
+            var access = new FakeAccess();
+            access.Trees["irs"] = irs;
+            var auralise = new AuraliseComponent();
+            Solve(auralise, access);
+            Assert.DoesNotContain(auralise.RuntimeMessages(GH_RuntimeMessageLevel.Remark), AddsTheSources);
+            var call = _calls.AwaitSingle();
+            var args = (IList<object?>)call.payload!["args"]!;
+            Assert.Equal(new object?[] { "0_0" }, (IEnumerable<object?>)args[3]!);
+            Assert.False(((IDictionary<string, object?>)call.payload!["kwargs"]!).ContainsKey("reference"));
         }
 
         [Fact]

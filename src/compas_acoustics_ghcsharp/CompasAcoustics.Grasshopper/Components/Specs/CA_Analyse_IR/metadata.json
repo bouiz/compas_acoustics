@@ -31,7 +31,7 @@
         "outputParameters": [
             {
                 "name": "parameters",
-                "description": "One branch per source-receiver pair, path {receiver;source}: the list of acoustic parameters: 'EDT', 'T20', 'T30', 'C50', 'C80', 'D50', 'DRR', 'Ts', 'STI' (with its modulation transfer index per band), 'G', 'SPL' and 'LF'. G and SPL (the sound pressure level from the source's level at 1 m, overall A-weighted) only for a simulated response; LF, the early lateral energy fraction, only for an ambisonic one. Each title ends with ' - source to receiver'."
+                "description": "One branch per source-receiver pair, path {receiver;source}: the list of acoustic parameters: 'EDT', 'T20', 'T30', 'C50', 'C80', 'D50', 'DRR', 'Ts', 'STI' (with its modulation transfer index per band), 'G', 'SPL' and 'LF'. G and SPL (the sound pressure level from the source's level at 1 m, overall A-weighted) only for a simulated response; LF, the early lateral energy fraction, only for an ambisonic one. Each carries the name of the scene its response was simulated in and its pair, 'source to receiver', which Plot 2D labels its lines and titles with."
             },
             {
                 "name": "time",
