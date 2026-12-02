@@ -1,14 +1,14 @@
-Every anechoic sound is first brought to the same integrated loudness, -23 LKFS (ITU-R BS.1770-4), whatever the level
-setting, so that the level differences between sources come from the simulation and not from the recordings. Sounds
-shorter than 400 ms, or too quiet to measure, keep their level, with a warning.
+Auralise first brings every anechoic sound to the same integrated loudness, -23 LKFS (ITU-R BS.1770-4), whatever the
+level setting, so that the level differences between sources come from the simulation and not from the recordings.
+Sounds shorter than 400 ms, or too quiet to measure, keep their level, and Auralise warns about them.
 
 ### Auralising several sources
 
-When more than one source is chosen (Source on All in a scene with several sources, or several indices), Auralise adds
+When you choose more than one source (Source on All in a scene with several sources, or several indices), Auralise adds
 them at each receiver. A remark on the component says so.
 
 * Each source plays the sound set on its [Source](CA_Source.md) component. A source without a sound is an error, and
-  the sound chosen on Auralise is not used.
+  Auralise does not use its own sound.
 * There is one signal per receiver, in branch `{receiver}`. With Level on Relative, the gain comes from the same mix
   at every connected receiver.
 * **Save auralisation** writes one file per receiver (`<name>_mic_<receiver>.wav`). **Save RIR** still writes every
@@ -34,7 +34,7 @@ them at each receiver. A remark on the component says so.
 ### Sounds and signals
 
 * The Anechoic sound dropdown lists the bundled recordings and **Load...**, which opens a .wav, .flac, .aiff, .ogg or
-  .mp3 file and then lists it by its name. Nothing is chosen at first, and the dropdown reads `...`.
+  .mp3 file and then lists it by its name. The dropdown starts with nothing chosen and reads `...`.
 * When a chosen pair's Source has no sound and Auralise has none either, Auralise warns and renders nothing.
 * Each signal keeps the format of its impulse responses, shaped (samples, channels). Audio Player plays mono signals
   (on both channels) and binaural ones; ambisonic signals are for saving.

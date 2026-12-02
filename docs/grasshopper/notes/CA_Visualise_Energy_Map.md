@@ -1,10 +1,10 @@
 ### Reading the colour bar
 
-The component draws a 4 m long colour bar in the plane of the map, centred along its right edge: as seen in the Top
-view or, for a wall, from the side its normal points to.
+The component draws a 4 m long colour bar in the plane of the map and centres it along the map's right
+edge, as you see it in the Top view or, for a wall, from the side its normal points to.
 
-* The title is `dB(A)` or, for one band, for example `SPL 500 Hz [dB]`. Both ends are labelled to 0.1 dB, more finely
-  if the scale is under about 0.5 dB, with round steps in between.
+* The title is `dB(A)` or, for one band, for example `SPL 500 Hz [dB]`. The component labels both ends to 0.1 dB, more
+  finely if the scale spans less than about 0.5 dB, and adds round steps in between.
 * An end that levels go past reads `<=` or `>=`: with a fixed `range`, or `<=` with points that no energy reaches.
 * If all levels are equal, there is a single box with one number.
 * A grey box labelled "outside" appears if parts of the map are outside the room or inside an obstacle.

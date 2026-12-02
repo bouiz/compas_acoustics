@@ -21,7 +21,7 @@ Messages you may see:
     message is on the body of this component. Press **Install** on it.
 
 `The worker does not answer: ... Recompute to start it again.`
-:   The worker stopped (or was stopped). Recompute the component.
+:   The worker stopped, or someone stopped it. Recompute the component.
 
-More in [Troubleshooting](../../troubleshooting.md). How the worker works inside is described for developers in
-[The Grasshopper worker](../../developer_guide/worker.md).
+More in [Troubleshooting](../../troubleshooting.md). The developer guide's
+[The Grasshopper worker](../../developer_guide/worker.md) describes how the worker works inside.

@@ -3,12 +3,12 @@
 Plot 2D draws all its inputs of one parameter in one chart, for example several source-receiver pairs, or the same
 pair in several scenes.
 
-* The legend names each line by what differs: the scene, the pair or both. Lines that cannot be told apart are
-  numbered. The title shows what the lines have in common. Name the scenes you want to compare: scenes without names
-  are numbered. The outputs of Analyse Impulse Response do not have the scene and pair in their titles; Plot 2D adds
+* The legend names each line by what differs: the scene, the pair or both. Plot 2D numbers the lines that nothing
+  tells apart. The title shows what the lines have in common. Name the scenes you want to compare: Plot 2D numbers
+  scenes without names. The outputs of Analyse Impulse Response do not have the scene and pair in their titles; Plot 2D adds
   them.
 * With several lines, the legend also gives each line's overall value, and pointing at a band shows the name and value
-  of each line. Labels that do not fit are counted, for example "+3 more".
+  of each line. The legend counts the labels that do not fit, for example "+3 more".
 * Time and frequency responses on different grids stay in separate charts.
 * A band without a value leaves a gap in its line.
 * STI and LF always run from 0 to 1, and D50 from 0 to 100 %. An impulse response in dB runs from its floor to its
