@@ -12,3 +12,19 @@ view or, for a wall, from the side its normal points to.
 
 Changing the band or the range updates the bar without a new run. The Preview button shows or hides the map and the
 bar together.
+
+### How the component computes the map
+
+* It meshes the surface into faces no larger than `spacing`, with one point at the centre of each face.
+* Each point gets the direct sound, the first-order image sources and pyroomacoustics' rays past them, from each
+  source's level at 1 m (`spl` on the Source). With several sources, it adds their energies.
+* It traces the rays on a 1 m grid whatever the spacing, so a finer map costs little more.
+* It scales the rays per source with the room's volume and the length of the response, for about 16000 hits per point
+  (20000 to 250000 rays), with a fixed seed: the same scene gives the same map.
+* Faces outside the room or inside an obstacle turn grey, and `values` gives them NaN.
+
+### Running
+
+The map takes seconds, and it shares the worker with the components that run on every change of the scene, so it
+starts only when you press Run. Until then the last map stays on screen. Changing the band or the range redraws it
+without a new run.

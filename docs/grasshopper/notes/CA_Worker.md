@@ -1,7 +1,11 @@
 The component sets up once on your computer. You don't start or stop it: it starts by itself when a component first needs
 it, which takes a few seconds (about half a minute the very first time), and closes with Rhino.
 
-This component installs the worker, restarts it and shows its state, for example `compas_acoustics 0.2.0, schema ok`. During an installation every Worker component shows the same state, log and error, and Install and Restart are dimmed. Every component's right-click menu has **Open worker log**, which opens the worker's log file: read it when a component turns red and its message is not enough.
+This component installs the worker, restarts it and shows its state, for example `compas_acoustics 0.2.0, schema ok`. During an installation every Worker component shows the same state, log and error, and dims Install and Restart. Every component's right-click menu has **Open worker log**, which opens the worker's log file: read it when a component turns red and its message is not enough.
+
+**Install** creates the worker with a `compas_acoustics` version this plugin works with, and the same message schema,
+and starts it. It asks before it replaces an installed worker. The first installation can download several GB and
+take a few minutes. **Restart** stops the worker and starts it again, and **Open log** opens what it printed.
 
 Messages you may see:
 
