@@ -1,4 +1,4 @@
-## Reading the colour bar
+### Reading the colour bar
 
 The component draws a 4 m long colour bar in the plane of the map, centred along its right edge: as seen in the Top
 view or, for a wall, from the side its normal points to.

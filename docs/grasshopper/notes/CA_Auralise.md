@@ -2,7 +2,7 @@ Every anechoic sound is first brought to the same integrated loudness, -23 LKFS 
 setting, so that the level differences between sources come from the simulation and not from the recordings. Sounds
 shorter than 400 ms, or too quiet to measure, keep their level, with a warning.
 
-## Auralising several sources
+### Auralising several sources
 
 When more than one source is chosen (Source on All in a scene with several sources, or several indices), Auralise adds
 them at each receiver. A remark on the component says so.

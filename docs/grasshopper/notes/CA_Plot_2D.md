@@ -1,4 +1,4 @@
-## Comparing results
+### Comparing results
 
 Plot 2D draws all its inputs of one parameter in one chart, for example several source-receiver pairs, or the same
 pair in several scenes.
