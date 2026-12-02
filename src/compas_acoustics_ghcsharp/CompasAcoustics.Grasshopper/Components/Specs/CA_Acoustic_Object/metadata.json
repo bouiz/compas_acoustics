@@ -8,7 +8,7 @@
         "inputParameters": [
             {
                 "name": "geometry",
-                "description": "Geometry of the object: a mesh or a closed polyline.",
+                "description": "Geometry of the object: a mesh.",
                 "optional": false,
                 "scriptParamAccess": 0,
                 "typeHintID": "geometrybase"
