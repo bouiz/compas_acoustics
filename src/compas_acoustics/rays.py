@@ -546,7 +546,11 @@ class RayField(_PackageDtype, Data):
         if scattered_color is None:
             scattered_color = Color.red()
 
+        # compas_viewer's Viewer is a singleton: a second display gets the first one's viewer, with its objects, back.
+        # The viewer builds its buffers when it shows, so the removals need no rebuild.
         viewer = Viewer()
+        for sceneobject in list(viewer.scene.root.children):
+            viewer.scene.remove(sceneobject, rebuild_buffers=False)
 
         if scene is not None:
             self._add_scene_to_viewer(viewer, scene)
