@@ -8,7 +8,7 @@
         "inputParameters": [
             {
                 "name": "audio",
-                "description": "Audio signal (from Auralise), impulse response (from a Simulate component; turn Normalize on to hear a quiet one at full level), or audio file path.",
+                "description": "An auralisation from Auralise, an impulse response from a Simulate component, or an audio file path. Turn Normalize on to hear a quiet impulse response.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "ghdoc"

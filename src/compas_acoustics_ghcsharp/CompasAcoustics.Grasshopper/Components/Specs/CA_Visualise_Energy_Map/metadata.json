@@ -15,14 +15,14 @@
             },
             {
                 "name": "mesh",
-                "description": "The analysis surface: a mesh, a surface or a Brep, for instance a plane at ear height. It is meshed into faces no larger than spacing, one point per face centre.",
+                "description": "The surface to map: a mesh, surface or Brep, for instance a plane at ear height.",
                 "optional": false,
                 "scriptParamAccess": 0,
                 "typeHintID": "geometrybase"
             },
             {
                 "name": "spacing",
-                "description": "The largest edge of the map's faces, in metres: one point every spacing. The rays are traced on a 1 m grid whatever the spacing, so a finer map costs little more.",
+                "description": "Distance between the map's points, in metres.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float",
@@ -30,28 +30,28 @@
             },
             {
                 "name": "source_idx",
-                "description": "Index of one source, in the order of the scene's sources. Empty (default): every source, their energies added.",
+                "description": "Index of one source. Empty (default): every source, their levels added.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "frequency_bands",
-                "description": "One octave band, 0 (125 Hz) to 6 (8 kHz). Empty: the full level of all bands, A-weighted.",
+                "description": "One octave band, 0 (125 Hz) to 6 (8 kHz). Empty: the A-weighted level of all bands.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "range",
-                "description": "The levels in dB the colours run between, two different, finite ones. Empty (default), or otherwise with a warning: the lowest and highest level on the mesh.",
+                "description": "Lowest and highest level of the colours, in dB. Empty (default): the lowest and highest level on the map.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "interval"
             },
             {
                 "name": "run",
-                "description": "Compute the map when true: the body's Run button, or a Button or Boolean Toggle wired here. The map takes seconds and shares the worker with the components that run on every change of the scene, so it starts only on a press; meanwhile the last map stays drawn, and changing the band or the range redraws it without a run.",
+                "description": "Compute the map when true: the body's Run button, or a Button or Boolean Toggle wired here. Changing the band or the range redraws the map without a new run.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "bool"

@@ -8,28 +8,28 @@
         "inputParameters": [
             {
                 "name": "irs",
-                "description": "ImpulseResponse object(s), as Simulate gives them, one per source-receiver pair. Sources and receivers are numbered over the responses as connected, in the order they come: the n-th distinct source (receiver) is source (receiver) n, so a filtered or reordered list renumbers the pairs. The 'relative' level takes its gain from every pair connected here.",
+                "description": "Impulse responses from a Simulate component, one per source-receiver pair. Sources and receivers are numbered in the order the responses arrive.",
                 "optional": false,
                 "scriptParamAccess": 2,
                 "typeHintID": "ghdoc"
             },
             {
                 "name": "source_idx",
-                "description": "Index or indices of the source(s) to auralise, counted over the connected responses. Dropdown: All, or 'n: name'. Empty auralises every source. More than one source, All in a scene with several sources included, adds the sources at each receiver.",
+                "description": "Index or indices of the sources to auralise. Empty or All: every source. Several sources are added at each receiver.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "int"
             },
             {
                 "name": "receiver_idx",
-                "description": "Index or indices of the receiver(s) to auralise, counted over the connected responses. Dropdown: All, or 'n: name'. Empty auralises every receiver.",
+                "description": "Index or indices of the receivers to auralise. Empty or All: every receiver.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "int"
             },
             {
                 "name": "sound",
-                "description": "Anechoic sound to convolve with the responses whose Source has none (a Source's own sound wins); not used when sources are added, as each needs its own. On the Anechoic sound dropdown: one of the bundled anechoic recordings, or Load... to choose a sound file (.wav, .flac, .aiff, .ogg, .mp3), which the dropdown then lists by its name; nothing is chosen by default, and the dropdown reads '...'. A File Path connected here takes precedence. When a chosen pair's Source has no sound either, Auralise warns and renders nothing.",
+                "description": "Anechoic sound for the sources that have none of their own: a bundled recording or a file loaded with Load... on the body, or a File Path wired here, which takes precedence. Not used when sources are added; nothing is chosen by default.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
@@ -38,7 +38,7 @@
         "outputParameters": [
             {
                 "name": "signals",
-                "description": "One branch per chosen source-receiver pair, path {receiver;source}, or, when the sources are added, one per chosen receiver, path {receiver}: the auralised signal in the format of its impulse responses, shaped (samples, channels). The Audio Player plays mono (on both channels) and binaural; ambisonic signals are for saving."
+                "description": "The auralised signals: one branch per source-receiver pair {receiver;source}, or per receiver {receiver} when sources are added. Connect them to Audio Player, or save them."
             }
         ]
     }
