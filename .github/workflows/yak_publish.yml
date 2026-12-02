@@ -15,7 +15,7 @@ on:
         description: "Plugin version to publish (e.g. 1.2.3). Leave empty to use the version in the .csproj."
         required: false
         type: string
-  # release.yml calls it after the library is on PyPI, so that Install Worker finds the version the plugin requires
+  # release.yml calls it after the library is on PyPI, so that the Worker component's Install finds the version the plugin requires
   workflow_call:
     inputs:
       environment:

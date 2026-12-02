@@ -652,6 +652,65 @@ def test_a_given_mono_reference_at_the_methods_order_lends_its_search_to_the_ear
         assert np.array_equal(by_method[key].ir, ir.ir)
 
 
+def test_the_pairs_render_on_the_threads_that_fit_in_half_the_machines_memory(monkeypatch):
+    """A pair of 4 s on 96 delays peaks at about 2.5 GB."""
+    import compas_acoustics.simulation_methods.hybrid as module
+
+    monkeypatch.setattr(module.os, "cpu_count", lambda: 16)
+    for memory, threads in ((64e9, 6), (16e9, 3), (8e9, 1), (2e9, 1)):
+        monkeypatch.setattr(module, "_physical_memory", lambda: memory)
+        assert module._pair_threads(6, 4 * FS, 96) == threads
+    monkeypatch.setattr(module.os, "cpu_count", lambda: 2)
+    assert module._pair_threads(6, 4 * FS, 96) == 1
+    monkeypatch.setattr(module, "_physical_memory", lambda: 64e9)
+    assert module._pair_threads(6, 4 * FS, 96) == 2
+
+
+@pytest.mark.parametrize("method", [Mono, Binaural, Ambisonics, "given reference"])
+def test_a_run_cancelled_while_it_waits_for_another_starts_nothing_of_its_own(monkeypatch, method):
+    """The cancel comes as the run asks for the lock another run holds, after every earlier report. With a given
+    reference the hybrid has searched by then, and waits to trace its directional histograms."""
+    import pyroomacoustics as pra
+
+    import compas_acoustics.room.raytracing as module
+    from compas_acoustics.worker import jobs
+
+    class CancelledInTheQueue:
+        def __enter__(self):
+            waited.append(jobs.cancel("waiting"))
+            return lock.__enter__()
+
+        def __exit__(self, *error):
+            return lock.__exit__(*error)
+
+    scene = make()
+    if method == "given reference":
+        method = Ambisonics(references(scene), late_envelope="directional", seed=1, **FAST)
+        searches_before = 1
+    else:
+        method = method(seed=1, **FAST)
+        searches_before = 0
+    waited, searches, traces = [], [], []
+    lock, search, trace = module.PRA_STATE, pra.Room.image_source_model, module._each_source_traced
+    monkeypatch.setattr(module, "PRA_STATE", CancelledInTheQueue())
+    monkeypatch.setattr(pra.Room, "image_source_model", lambda room: searches.append(room) or search(room))
+    monkeypatch.setattr(module, "_each_source_traced", lambda room: traces.append(room) or trace(room))
+    jobs.start("waiting")
+    try:
+        with pytest.raises(jobs.Cancelled):
+            scene.simulate(method)
+    finally:
+        jobs.finish("waiting")
+    assert waited == [True]
+    assert (len(searches), len(traces)) == (searches_before, 0)
+
+
+def test_the_machines_memory_is_read():
+    from compas_acoustics.simulation_methods.hybrid import _physical_memory
+
+    assert _physical_memory() >= 2**30
+
+
 @pytest.mark.parametrize("method", [Ambisonics, Binaural])
 def test_pairs_rendered_together_on_threads_are_each_as_rendered_alone(method):
     sources = [Source("src", 2.0, 4.0, 1.5), Source("other", 6.0, 2.0, 1.2)]

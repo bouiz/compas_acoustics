@@ -14,7 +14,7 @@ compas_acoustics simulates, analyses and auralises the acoustics of rooms modell
 
 ## Installation
 
-The [installation guide](https://gramaziokohler.github.io/compas_acoustics/latest/installation/) has the details.
+The [installation guide](https://gramaziokohler.github.io/compas_acoustics/latest/installation.html) has the details.
 
 **Python** (3.9 or newer; the `Binaural` and `Ambisonics` methods need 3.11 or newer):
 
@@ -23,7 +23,7 @@ pip install compas_acoustics
 ```
 
 **Rhino 8 / Grasshopper** (Windows and macOS): install `compas_acoustics` from Rhino's Package Manager and restart
-Rhino. Then place the **Install Worker** component (Util panel) in Grasshopper and press **Install**: it creates the
+Rhino. Then place the **Worker** component (Util panel) in Grasshopper and press **Install**: it creates the
 worker, the Python 3.12 environment the components compute in.
 
 For development:

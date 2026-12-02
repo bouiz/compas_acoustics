@@ -10,13 +10,41 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 * The docs workflow can be run by hand (`workflow_dispatch`) with a released version, such as `0.2.0`: it builds the documentation from main and deploys it as that version and as latest, for documentation fixes between releases.
+* Added `compas_acoustics.auraliser.integrated_loudness`, the gated integrated loudness of a mono signal (ITU-R BS.1770-4, Annex 1).
+* Added a colour bar to Visualise Energy Map, drawn in the Rhino viewport with the map: in the map's plane, centred along the right edge of the smallest rectangle around it, 4 m long on every map (one box where all levels are equal), in the map's colours, with the two ends to 0.1 dB (finer on a scale under about 0.5 dB) and round steps between, titled dB(A) or with the band. An end that levels go past (of a given `range`, or points that no energy reaches) reads `<=` or `>=`, and a grey box stands for the faces outside the room. Its text is turned when seen from behind, and the Preview button shows or hides it with the map. A `range` whose ends are equal or not finite is not used, with a warning.
 
 ### Changed
 
 * The shoebox example (`simple_simulation_shoebox.ghx` and `.py`) has one source and one receiver facing each other instead of two of each facing +x; its walkthrough and images follow.
+
 * `capture_grasshopper.py` opens the examples in a new empty Rhino document, copies the shoebox example's viewport to the home page image, and captures Plot 2D with a T30 chart instead of empty.
 
+* `Auraliser`, and so Auralise, brings every anechoic sound to the same integrated loudness (-23 LKFS) before its convolution: the level differences between sources come from the simulation and not from the recordings. The level of an auralisation with level `none` changes accordingly. A sound too short (under 400 ms) or too quiet for a loudness keeps its level, with a warning.
+
+* Plot 2D overlays the inputs of a parameter: one chart per parameter with a line per connected input, the source-receiver pairs of an Analyse Impulse Response and the analysers of different scenes alike, labelled in the legend by the scene's name, the pair or both (numbered where nothing tells them apart), each with its overall value; the title names what the lines share, so an input alone is titled with its scene and pair. Time and frequency responses on different grids stay separate charts, each titled with its scene. The legend fits its labels inside the chart and counts the lines it has no room for; the lines take ten colours; a band without a value (NaN) leaves a gap in its line. Analyse Impulse Response's outputs carry the scene and the pair (`Scene`, `Pair`) in place of the ' - source to receiver' title suffix.
+
+* Auralise adds the sources at each receiver when more than one source is chosen (Source on All in a scene with several sources, or several indices on `source_idx`): one signal per chosen receiver, in branch `{receiver}`, each source with the sound of its Source, which every added source needs (Auralise's own sound is not used then; a source without one is an error); a remark says so. The relative level takes its gain from the same mix at every connected receiver. Save auralisation writes `<name>_mic_<receiver>.wav` per mix; Save RIR still writes every pair. The worker's `auralise` takes groups of responses (a bare index is a group of one) and a `reference` for the relative level.
+
+* The plots leave room between the values and their border: Plot 2D's charts (a reverberation time still starts at 0, and an impulse response in dB still runs from its floor to its peak), the Audio Player's waveform, and `Analyser`'s parameter plots and frequency response, whose level axis goes below -60 dB, to -100 dB at most, where a dip needs it. Scales with fixed limits keep them: in Plot 2D, STI and LF run from 0 to 1 and D50 from 0 to 100 %; `Analyser` limits STI, LF and LFC at 0 and 1 and D50 at 0 and 100 %. The 0 dB line of a frequency response in Plot 2D is a grid line as the others. Plot 2D's added ticks are rounded (1.6, not 1.5999999999999999).
+
+* Moved the Audio Player component from the Util panel to the Auralisation panel; its icon takes that panel's colour.
+
+* Merged the Install Worker component into Worker, which now has the buttons Install, Restart and Open log and the new output `log` (what the installation did). Install asks before it replaces an installed worker and starts the new one when it is done. Every Worker component shows the one installation and its log, and dims Install and Restart meanwhile; no component starts a worker until it ends. A reinstall that fails after it stopped the workers leaves no worker recorded, not a broken one, and its error shows until a worker starts (as a warning while one runs).
+
+* Changed `Binaural` and `Ambisonics` to render the source-receiver pairs on as many threads as fit in half the machine's memory at a pair's peak (it was a fixed 4 GB, which left responses longer than about 3 s on one thread whatever the machine); the responses are bit-identical.
+
+* Changed `Mono`, and with it the own reference of `Binaural` and `Ambisonics`, to search the image sources once when a default duration lengthens to the room's T30: the longer run takes the search of the one before (`ray_traced_run(searched=)`). The responses are bit-identical.
+
+* Changed `Mono` with ray tracing, and with it the own reference of `Binaural` and `Ambisonics`, to run a long image source search (estimated at 4 s or more for all sources) beside the ray trace, in up to one process per source with a core left to the trace (`compas_acoustics.room.search`, `ray_traced_run(search_processes=)`). The responses are bit-identical. The processes do not run the caller's script, so it needs no main guard, and they stop with the run, its cancellation, or the process that started them; where they cannot start, or fail (with a warning), the search runs in the process itself.
+
+### Fixed
+
+* Fixed simulations that overlap in one process, as two Simulate components running at once do in the worker, changing each other's results: pyroomacoustics seeds and draws process-wide, so a seeded `Mono`, `Binaural` or `Ambisonics` gave another random realization on each overlap, and at times a run failed on the octave bands of a room built meanwhile. One thread at a time now holds that state (`compas_acoustics.room.geometry.PRA_STATE`), from a run's seed to its last draw. A run that is cancelled while it waits to trace does not start its trace.
+
 ### Removed
+
+* Removed the Install Worker component: press Install on the Worker component.
+* Removed the Regularized Fitness component and `compas_acoustics.regularized_fitness`.
 
 
 ## [0.2.0] 2026-11-27

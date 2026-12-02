@@ -7,6 +7,7 @@ methods read it; the drawn model is the boundary faces plus ``obstacle_faces``, 
 
 from __future__ import annotations
 
+import threading
 import warnings
 from collections import deque
 from contextlib import contextmanager
@@ -44,6 +45,12 @@ DEFAULT_SCATTERING = 0.05
 _MERGE_TOLERANCE = 1e-5
 
 
+# pyroomacoustics keeps process-wide state: its octave grid, the generator its rooms draw from (the inside test and the
+# noise of a ray-traced tail) and the ray tracer's seed. One thread at a time holds it, so that simulations that
+# overlap, as the worker's calls do, are each the simulation alone.
+PRA_STATE = threading.RLock()
+
+
 @contextmanager
 def pra_octave_grid() -> Iterator[None]:
     """Start pyroomacoustics' octave grid, process-wide state read when a room is built, at ``SYNTHESIS_BANDS[0]``.
@@ -51,12 +58,13 @@ def pra_octave_grid() -> Iterator[None]:
     Restored on exit. At its default of 125 Hz a 48 kHz room has 8 bands against 7 wall coefficients.
     """
     key = "octave_bands_base_freq"
-    previous = pra.constants.get(key)
-    pra.constants.set(key, SYNTHESIS_BANDS[0])
-    try:
-        yield
-    finally:
-        pra.constants.set(key, previous)
+    with PRA_STATE:
+        previous = pra.constants.get(key)
+        pra.constants.set(key, SYNTHESIS_BANDS[0])
+        try:
+            yield
+        finally:
+            pra.constants.set(key, previous)
 
 
 def _extended(coefficients) -> Optional[np.ndarray]:
@@ -796,7 +804,8 @@ class RoomGeometry:
         def is_inside(p, include_borders=True):
             # its own test still runs, its answer unused: it draws from pyroomacoustics' generator, from which the
             # ray-traced responses draw their noise, so a seed gives the responses pyroomacoustics' own calls give
-            crossings(p, include_borders)
+            with PRA_STATE:
+                crossings(p, include_borders)
             return self.is_inside(p)
 
         room.is_inside = is_inside

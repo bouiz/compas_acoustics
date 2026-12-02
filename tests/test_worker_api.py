@@ -350,6 +350,62 @@ def test_auralise_saves_the_chosen_under_their_labels(sound, tmp_path):
     assert (folder / "convolved_sound_mic_0_0.wav").exists()
 
 
+def two_sounding_sources_one_receiver(sound):
+    receiver = Receiver("rec", 4, 3, 1.5)
+    return [
+        decay(source=Source("a", 1, 1, 1.5), receiver=receiver, level=1.0, sound_file=sound),
+        decay(source=Source("b", 2, 1, 1.5), receiver=receiver, level=0.25, seed=1, sound_file=VIOLA),
+    ]
+
+
+def test_auralise_mixes_the_sources_of_a_group(sound):
+    irs = two_sounding_sources_one_receiver(sound)
+    result = call("auralise", irs, None, [[0, 1]], ["0"], "none")
+    assert [s["label"] for s in result["signals"]] == ["0"]
+    np.testing.assert_array_equal(result["signals"][0]["audio"].samples, Auraliser(irs, anechoic_sounds=[sound, VIOLA]).convolve())
+    # the mix lasts as long as the longer sound's convolution
+    assert result["signals"][0]["audio"].samples.shape[0] == max(Auraliser([ir], anechoic_sounds=[s]).convolve().shape[0] for ir, s in zip(irs, [sound, VIOLA]))
+
+
+def test_auralise_a_bare_index_is_a_group_of_one(sound):
+    irs = two_sources_one_receiver()
+    one = call("auralise", irs, sound, [1], ["0_1"])["signals"][0]["audio"].samples
+    np.testing.assert_array_equal(one, call("auralise", irs, sound, [[1]], ["0_1"])["signals"][0]["audio"].samples)
+
+
+def test_auralise_mix_needs_the_sound_of_every_source(sound):
+    with pytest.raises(ValueError, match="^To mix the sources at receiver 'rec', each needs its own sound on its Source's Anechoic sound dropdown: source 'a', 'b' have none.$"):
+        api.auralise(two_sources_one_receiver(), sound, [[0, 1]], ["0"])
+    irs = two_sounding_sources_one_receiver(sound)
+    irs[1].source._sound_file = None
+    with pytest.raises(ValueError, match="source 'b' has none.$"):
+        api.auralise(irs, sound, [[0, 1]], ["0"])
+
+
+def test_auralise_relative_gain_of_mixes_comes_from_every_receivers_mix(sound):
+    near, far = Receiver("near", 1.5, 1, 1.5), Receiver("far", 4, 3, 1.5)
+    a, b = Source("a", 1, 1, 1.5), Source("b", 2, 1, 1.5)
+    irs = [
+        decay(source=a, receiver=near, level=1.0, sound_file=sound),
+        decay(source=b, receiver=near, level=1.0, seed=1, sound_file=VIOLA),
+        decay(source=a, receiver=far, level=0.2, seed=2, sound_file=sound),
+        decay(source=b, receiver=far, level=0.2, seed=3, sound_file=VIOLA),
+    ]
+    reference = [[0, 1], [2, 3]]
+    far_only = call("auralise", irs, None, [[2, 3]], ["1"], reference=reference)
+    both = call("auralise", irs, None, reference, ["0", "1"], reference=reference)
+    np.testing.assert_array_equal(far_only["signals"][0]["audio"].samples, both["signals"][1]["audio"].samples)
+    assert both["peak_dbfs"] == pytest.approx(-1.0, abs=0.05)
+    assert far_only["peak_dbfs"] < -1.5
+
+
+def test_auralise_saves_a_mix_under_its_receiver(sound, tmp_path):
+    folder = tmp_path / "out"
+    folder.mkdir()
+    call("auralise", two_sounding_sources_one_receiver(sound), None, [[0, 1]], ["0"], save_folder=str(folder), save_name="take")
+    assert [p.name for p in folder.glob("*.wav")] == ["take_mic_0.wav"]
+
+
 def test_save_impulse_responses_saves_the_chosen_under_their_labels(tmp_path):
     result = call("save_impulse_responses", two_sources_one_receiver(), [0, 1], ["0_0", "0_1"], str(tmp_path), save_name="rir")
     assert sorted(p.name for p in tmp_path.glob("*.wav")) == ["rir_mic_0_0.wav", "rir_mic_0_1.wav"]
@@ -411,12 +467,11 @@ def test_play_and_stop_reach_the_player(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Rays, reflections, fitness
+# Rays and reflections
 # ---------------------------------------------------------------------------
 
 from compas_acoustics import RayField  # noqa: E402
 from compas_acoustics import SpecularReflections  # noqa: E402
-from compas_acoustics import regularized_fitness  # noqa: E402
 
 
 def shoebox(source=(1.5, 1.5, 1.6), sources=1):
@@ -476,11 +531,6 @@ def test_specular_reflections_pick_orders_and_leave_out_negative_ones():
 def test_specular_reflections_warn_for_an_index_out_of_range():
     result = call("specular_reflections", shoebox(), [1], receiver_index=4)
     assert "No receiver at index 4; the scene has 1 receiver(s), 0 to 0." in result["warnings"]
-
-
-def test_regularized_fitness_matches_the_function():
-    assert call("regularized_fitness", [1, 2], 1.5, 1.0) == regularized_fitness([1, 2], 1.5, 1.0)
-    assert call("regularized_fitness", [1.5, 1.5], 1.5) == 0.0
 
 
 # ---------------------------------------------------------------------------

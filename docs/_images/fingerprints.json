@@ -68,14 +68,6 @@
         "data_origin"
       ]
     },
-    "CA_Install_Worker": {
-      "hash": "80809be503b2",
-      "inputs": [],
-      "outputs": [
-        "log",
-        "ok"
-      ]
-    },
     "CA_Material_Library": {
       "hash": "7df7b453f5a2",
       "inputs": [
@@ -131,17 +123,6 @@
       ],
       "outputs": [
         "receiver"
-      ]
-    },
-    "CA_Regularized_Fitness": {
-      "hash": "97d1d1a1d2e9",
-      "inputs": [
-        "values",
-        "target",
-        "k"
-      ],
-      "outputs": [
-        "fitness"
       ]
     },
     "CA_Scattering_Lab": {
@@ -311,12 +292,13 @@
       ]
     },
     "CA_Worker": {
-      "hash": "6ed5a1a9acf8",
+      "hash": "f9e5146b8aaf",
       "inputs": [],
       "outputs": [
         "python",
         "version",
-        "running"
+        "running",
+        "log"
       ]
     }
   }

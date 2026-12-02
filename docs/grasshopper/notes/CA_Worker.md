@@ -1,16 +1,20 @@
 The component sets up once on your computer. You don't start or stop it: it starts by itself when a component first needs
 it, which takes a few seconds (about half a minute the very first time), and closes with Rhino.
 
-This component shows its state, for example `compas_acoustics 0.2.0, schema ok`. Every component's right-click menu has **Open worker log**, which opens the worker's log file: read it when a component turns red and its message is not enough.
+This component installs the worker, restarts it and shows its state, for example `compas_acoustics 0.2.0, schema ok`. During an installation every Worker component shows the same state, log and error, and Install and Restart are dimmed. Every component's right-click menu has **Open worker log**, which opens the worker's log file: read it when a component turns red and its message is not enough.
 
 Messages you may see:
 
-`No worker: use the Install Worker component.`
-:   The worker was never created on this computer. Press **Install** on the [Install Worker](CA_Install_Worker.md) component.
+`No worker: press Install on the Worker component.`
+:   The worker was never created on this computer. Press **Install** on this component.
 
-`... is not this version's ...: use Install Worker again.` / `schema mismatch: use Install Worker again`
-:   The plugin and the worker come from different releases, for example after an update. Press **Install** on the
-    Install Worker component.
+`The worker is being installed: recompute when the Worker component says running.`
+:   No component can start a worker during an installation. Wait until the Worker component says *running*, then
+    recompute the component.
+
+`... needs compas_acoustics ...: press Install on the Worker component again.` / `schema mismatch: press Install`
+:   The versions or message schemas of the plugin and the worker do not match, for example after an update. The second
+    message is on the body of this component. Press **Install** on it.
 
 `The worker does not answer: ... Recompute to start it again.`
 :   The worker stopped (or was stopped). Recompute the component.

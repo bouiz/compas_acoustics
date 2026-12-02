@@ -14,13 +14,13 @@ There are two kinds of calls:
   Visualise components. These keep the canvas responsive. The component polls the worker for its stage and can cancel
   the run.
 
-Some components never call the worker. Deconstruct Material only unpacks a material, Plot 2D draws in C#, and Install
-Worker and Worker manage the worker itself. Previews and the playback of rays also run in C#, on data the worker
+Some components never call the worker. Deconstruct Material only unpacks a material, Plot 2D draws in C#, and Worker
+manages the worker itself. Previews and the playback of rays also run in C#, on data the worker
 already returned.
 
 ## The environment
 
-Install Worker creates a uv-managed CPython 3.12 environment with `compas_acoustics` in `~/.compas_acoustics` and
+The Worker component's **Install** creates a uv-managed CPython 3.12 environment with `compas_acoustics` in `~/.compas_acoustics` and
 records its interpreter in `~/.compas_acoustics/worker.json`. A Python script can use the same worker through
 `compas_acoustics.worker.client()`.
 
@@ -74,7 +74,7 @@ files as the same protobuf bytes, so a saved definition keeps its data without a
 ## Compatibility
 
 When the worker starts, the plugin checks the worker's `compas_acoustics` version and a hash of its message schema. If
-either one doesn't match the plugin, the plugin stops that worker and asks the user to run Install Worker again. A
+either one doesn't match the plugin, the plugin stops that worker and asks the user to press **Install** on the Worker component again. A
 change to `acoustics.proto` therefore needs a new worker, and the C# test `Schema_Hash_MatchesTheProtoFiles` checks
 that the plugin's copy of the hash is up to date.
 

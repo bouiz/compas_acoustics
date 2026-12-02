@@ -95,6 +95,41 @@ namespace CompasAcoustics.Grasshopper.Tests
             Assert.Equal("Impulse Response: Time (s) 0 to 1.25, 3 points", curve.ToString());
         }
 
+        private static ParameterGoo WrittenThenRead(ParameterGoo saved, System.Action<GH_LooseChunk>? edit = null)
+        {
+            var chunk = new GH_LooseChunk("parameter");
+            Assert.True(saved.Write(chunk));
+            edit?.Invoke(chunk);
+            var read = new GH_LooseChunk("parameter");
+            read.Deserialize_Binary(chunk.Serialize_Binary());
+            var back = new ParameterGoo();
+            Assert.True(back.Read(read));
+            return back;
+        }
+
+        private static readonly ParameterGoo.Content T30 = new("T30", "Reverberation Time (T30)", "Frequency (Hz)", "Time (s)", "bands",
+            new[] { 125.0, 250.0 }, new[] { new[] { 1.0, 0.8 } }, 0.9, new string[0]);
+
+        [Fact]
+        public void SceneAndPair_SurviveWriteAndRead()
+        {
+            var back = WrittenThenRead(new ParameterGoo(T30 with { Scene = "carpet", Pair = "a to rec" })).Value;
+            Assert.Equal(("carpet", "a to rec"), (back.Scene, back.Pair));
+            Assert.Equal(T30.Values, back.Values);
+        }
+
+        [Fact]
+        public void AParameterSavedWithoutSceneAndPair_ReadsThemEmpty()
+        {
+            var back = WrittenThenRead(new ParameterGoo(T30 with { Scene = "carpet", Pair = "a to rec" }), chunk =>
+            {
+                chunk.RemoveItem("scene");
+                chunk.RemoveItem("pair");
+            }).Value;
+            Assert.Equal(("", ""), (back.Scene, back.Pair));
+            Assert.Equal("T30", back.Name);
+        }
+
         [Fact]
         public void ParameterGoo_FromDictionary_ReadsTheWorkersShape()
         {

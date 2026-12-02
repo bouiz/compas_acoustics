@@ -11,14 +11,20 @@ namespace CompasAcoustics.Grasshopper.Tests
 {
     public class AnalyseIrTests
     {
-        private static ImpulseResponseGoo Ir(string receiver, string source) => new(new ImpulseResponseData
+        private static ImpulseResponseGoo Ir(string receiver, string source, string? scene = null)
         {
-            Name = $"{receiver}_{source}",
-            Shape = { 1 },
-            Samples = { 1 },
-            Source = new SourceData { Guid = source, Name = source },
-            Receiver = new ReceiverData { Guid = receiver, Name = receiver },
-        });
+            var data = new ImpulseResponseData
+            {
+                Name = $"{receiver}_{source}",
+                Shape = { 1 },
+                Samples = { 1 },
+                Source = new SourceData { Guid = source, Name = source },
+                Receiver = new ReceiverData { Guid = receiver, Name = receiver },
+            };
+            if (scene != null)
+                data.Generation = WorkerClient.Serializer.PackAsAnyData(new Dictionary<string, object?> { ["method"] = "mono", ["scene"] = scene });
+            return new ImpulseResponseGoo(data);
+        }
 
         [Fact]
         public void Analyse_HasTheSourceAndReceiverDropdowns()
@@ -46,14 +52,14 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
-        public void Analyse_PathsAndTitlesNameThePair()
+        public void Branches_GiveEachPairItsSceneAndNames()
         {
-            var pairs = PairChoice.Number(new[] { Ir("rec", "a"), Ir("rec", "b") });
-            var branches = AnalyseIrComponent.Branches(pairs);
-            Assert.Equal(new GH_Path(0, 0), branches[0].Path);
-            Assert.Equal(" - a to rec", branches[0].TitleSuffix);
-            Assert.Equal(new GH_Path(0, 1), branches[1].Path);
-            Assert.Equal(" - b to rec", branches[1].TitleSuffix);
+            var pairs = PairChoice.Number(new[] { Ir("rec", "a", "carpet"), Ir("rec", "b", "carpet"), Ir("far", "a") });
+            var branches = AnalyseIrComponent.Branches(pairs).Select(b => (b.Path.ToString(), b.Scene, b.Pair)).ToList();
+            Assert.Equal(("{0;0}", "carpet", "a to rec"), branches[0]);
+            Assert.Equal(("{0;1}", "carpet", "b to rec"), branches[1]);
+            // a response without the scene's name in its generation
+            Assert.Equal(("{1;0}", "", "a to far"), branches[2]);
         }
 
         [Fact]
@@ -88,13 +94,14 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
-        public void Titled_AppendsTheSuffixToTheTitleAndKeepsTheName()
+        public void Labelled_SetsSceneAndPair_AndKeepsTitleAndName()
         {
             var parameter = new ParameterGoo.Content("T30", "Reverberation Time (T30)", "Frequency (Hz)", "Time (s)", "bands", new[] { 125.0 }, new[] { new[] { 1.0 } }, 1.0, Array.Empty<string>());
-            var titled = AnalyseIrComponent.Titled(new ParameterGoo(parameter), " - a to rec").Value;
-            Assert.Equal("Reverberation Time (T30) - a to rec", titled.Title);
-            Assert.Equal("T30", titled.Name);
-            Assert.Equal(parameter.Values, titled.Values);
+            var labelled = AnalyseIrComponent.Labelled(new ParameterGoo(parameter), "carpet", "a to rec").Value;
+            Assert.Equal(("carpet", "a to rec"), (labelled.Scene, labelled.Pair));
+            Assert.Equal("Reverberation Time (T30)", labelled.Title);
+            Assert.Equal("T30", labelled.Name);
+            Assert.Equal(parameter.Values, labelled.Values);
         }
     }
 }

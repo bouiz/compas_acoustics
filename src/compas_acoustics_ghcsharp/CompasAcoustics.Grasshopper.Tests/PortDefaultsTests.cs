@@ -20,7 +20,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         [Fact]
         public void Specs_DeclareTheNumberDefaults()
         {
-            Assert.Equal(1.0, Port("CA_Regularized_Fitness", "k").Default);
+            Assert.Equal(0.25, Port("CA_Visualise_Energy_Map", "spacing").Default);
             Assert.Null(Port("CA_Simulate_Mono", "duration").Default);
             Assert.Null(Port("CA_Simulate_Mono", "n_rays").Default);
             Assert.Null(Port("CA_Visualise_Rays", "speed").Default);
