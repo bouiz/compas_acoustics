@@ -583,10 +583,10 @@ class RayField(_PackageDtype, Data):
             viewer.scene.add(acoustic_object.acoustic_geometry, name=acoustic_object.name, opacity=0.5)
 
         for source in scene.sources:
-            viewer.scene.add(Point(*source.position), name=source.name, pointcolor=Color.green(), pointsize=10)
+            viewer.scene.add(Point(*source.position), name=source.name, pointcolor=Color.green(), pointsize=40)
 
         for receiver in scene.receivers:
-            viewer.scene.add(Point(*receiver.position), name=receiver.name, pointcolor=Color.red(), pointsize=10)
+            viewer.scene.add(Point(*receiver.position), name=receiver.name, pointcolor=Color.red(), pointsize=40)
 
 
 def _basis(axis, label):

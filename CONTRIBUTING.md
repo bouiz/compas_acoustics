@@ -53,17 +53,13 @@ command line to ease recurring operations:
 ## Documentation
 
 `invoke docs` builds the documentation into `dist/docs`. It generates the Grasshopper component pages (from the
-plugin's `Components/Specs/`) and the example pages (from `examples/`), and fails when their committed images in
-`docs/_images/` no longer match their sources. The message says what to do; in short:
+plugin's `Components/Specs/`) and fails when a committed component screenshot in `docs/_images/components/` no longer
+matches its component. To retake them, install the current plugin in Rhino 8, open Rhino and Grasshopper, open
+`docs/_tools/capture_grasshopper.py` in Rhino's ScriptEditor and run it, then commit `docs/_images/`.
 
-* **Grasshopper images** (component screenshots, the canvas and viewport of each `.ghx` example): install the current
-  plugin in Rhino 8, open Rhino and Grasshopper, open `docs/_tools/capture_grasshopper.py` in Rhino's ScriptEditor and
-  run it.
-* **Python example outputs**: run `invoke docs-images`.
-
-Then commit `docs/_images/`. A new Python example needs a docstring (title line, blank line, paragraph); a new
-Grasshopper example is saved as `.ghx` and needs a walkthrough in `docs/grasshopper/walkthroughs/`. The details are in
-[Contributing to the documentation](https://gramaziokohler.github.io/compas_acoustics/latest/contributing/docs/)
+The examples are written by hand: each is one folder in `docs/python/examples/` or `docs/grasshopper/examples/`
+with its script or definition, its images and its page. The steps are in
+[Contributing to the documentation](https://gramaziokohler.github.io/compas_acoustics/latest/contributing/docs.html)
 (`docs/contributing/docs.md`).
 
 ## Bug reports

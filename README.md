@@ -58,7 +58,7 @@ signal = ca.Auraliser(list(binaural.values()), anechoic_sounds=[speech]).convolv
 multichannel file for an ambisonic decoder elsewhere. There is no ambisonic-to-binaural or stereo decoder: for headphones,
 simulate with `Binaural`.
 
-`examples/` has short scripts: `simple_simulation_shoebox.py` (a room from scratch), `obj.py` (a room from OBJ files), `rays.py`, `scattered_rays.py` and `specular_reflections.py` (ray and image-source paths for display).
+The examples, Python scripts and Grasshopper definitions with their pages, are in `docs/python/examples/` and `docs/grasshopper/examples/`, one folder per example: `simple_simulation_shoebox` (a room from scratch), `obj` (a room from OBJ files), `rays`, `scattered_rays` and `specular_reflections` (ray and image-source paths for display) in Python; in Grasshopper also `auralizations`, `billiard` and `visualise_energy_map`.
 
 ## Grasshopper plugin development
 
