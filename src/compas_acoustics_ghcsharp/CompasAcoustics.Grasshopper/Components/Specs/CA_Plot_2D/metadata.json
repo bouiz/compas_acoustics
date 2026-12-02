@@ -2,7 +2,7 @@
     "name": "Plot 2D",
     "nickname": "Plot2D",
     "subcategory": "Display",
-    "description": "Plots acoustic parameters and impulse responses on the canvas. Each parameter gets its own chart, and every input connected to it becomes a line in that chart, so you can compare source-receiver pairs, or the same pair in different scenes. The legend names each line by its scene, its pair, or both, and the chart title shows what the lines have in common. Choose the parameter from the dropdown next to the input, or pick All to stack every chart. Time and frequency responses always show, whatever the dropdown says. Drag the corner to resize, hover over a chart to read its values, and press Save to export the charts as a PNG image.",
+    "description": "Plot acoustic parameters and impulse responses on the canvas: one chart per parameter, with a line per connected input, to compare source-receiver pairs or scenes. Choose the parameter on the body, and save the charts as a PNG image.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
