@@ -2,27 +2,27 @@
     "name": "Analyse Impulse Response",
     "nickname": "AnalyseIR",
     "subcategory": "Analysis",
-    "description": "Analyse impulse responses (IRs): acoustic parameters such as EDT, T20 and C50, and the time and frequency responses for Plot 2D, of each source-receiver pair chosen. Computed in the compas_acoustics worker.",
+    "description": "Analyse impulse responses: room acoustic parameters such as EDT, T30 and C50, and the time and frequency responses, for each chosen source-receiver pair. Connect the results to Plot 2D.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
             {
                 "name": "irs",
-                "description": "ImpulseResponse object(s), as Simulate gives them. Sources and receivers are numbered over the responses as connected, in the order they come: the n-th distinct source (receiver) is source (receiver) n, so a filtered or reordered list renumbers the pairs.",
+                "description": "Impulse responses from a Simulate component. Sources and receivers are numbered in the order the responses arrive.",
                 "optional": false,
                 "scriptParamAccess": 2,
                 "typeHintID": "ghdoc"
             },
             {
                 "name": "source_idx",
-                "description": "Index or indices of the source(s) to analyse, counted over the connected responses. Dropdown: All, or 'n: name'. Empty analyses every source.",
+                "description": "Index or indices of the sources to analyse. Empty or All: every source.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "int"
             },
             {
                 "name": "receiver_idx",
-                "description": "Index or indices of the receiver(s) to analyse, counted over the connected responses. Dropdown: All, or 'n: name'. Empty analyses every receiver.",
+                "description": "Index or indices of the receivers to analyse. Empty or All: every receiver.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "int"
@@ -31,15 +31,15 @@
         "outputParameters": [
             {
                 "name": "parameters",
-                "description": "One branch per source-receiver pair, path {receiver;source}: the list of acoustic parameters: 'EDT', 'T20', 'T30', 'C50', 'C80', 'D50', 'DRR', 'Ts', 'STI' (with its modulation transfer index per band), 'G', 'SPL' and 'LF'. G and SPL (the sound pressure level from the source's level at 1 m, overall A-weighted) only for a simulated response; LF, the early lateral energy fraction, only for an ambisonic one. Each carries the name of the scene its response was simulated in and its pair, 'source to receiver', which Plot 2D labels its lines and titles with."
+                "description": "The room acoustic parameters, one branch per source-receiver pair {receiver;source}. G and SPL need a simulated response, LF an ambisonic one."
             },
             {
                 "name": "time",
-                "description": "One branch per source-receiver pair, path {receiver;source}: the impulse response against time, for Plot 2D or a panel: the W channel of an ambisonic response, both ears (left, right) of a binaural one. Right-click the output to choose the scale: dB (default), the level re the peak, floored 100 dB below it, over the whole response; or linear, the amplitude, ending 5 % after the Schroeder curve has fallen 60 dB, below which the amplitude is not visible. The parameters and the frequency output use the whole response."
+                "description": "The impulse response over time, one branch per pair {receiver;source}. Right-click the output to switch between dB and linear."
             },
             {
                 "name": "frequency",
-                "description": "One branch per source-receiver pair, path {receiver;source}: the frequency response, 1/3-octave smoothed, 20 Hz to 20 kHz in dB re the peak, for Plot 2D or a panel: the W channel of an ambisonic response, both ears (left, right) of a binaural one."
+                "description": "The frequency response in 1/3-octave smoothing, one branch per pair {receiver;source}."
             }
         ]
     }

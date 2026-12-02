@@ -2,27 +2,27 @@
     "name": "Acoustic Object",
     "nickname": "AcouObj",
     "subcategory": "Elements",
-    "description": "Create an AcousticObject with the specified geometry, material and role. A boundary is part of the closed room; an obstacle (furniture, a screen) stands free inside it and reflects from both sides. Choose its role on the body: boundary (the default) or obstacle.",
+    "description": "Create an acoustic object from a geometry and a material. Choose its role on the body: a boundary is part of the closed room, an obstacle (furniture, a screen) stands free inside it and reflects from both sides.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
             {
                 "name": "geometry",
-                "description": "Geometry of the AcousticObject.",
+                "description": "Geometry of the object: a mesh or a closed polyline.",
                 "optional": false,
                 "scriptParamAccess": 0,
                 "typeHintID": "geometrybase"
             },
             {
                 "name": "material",
-                "description": "Material of the AcousticObject.",
+                "description": "Acoustic material of the object.",
                 "optional": false,
                 "scriptParamAccess": 0,
                 "typeHintID": "ghdoc"
             },
             {
                 "name": "name",
-                "description": "Name of the AcousticObject.",
+                "description": "Name of the object.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
@@ -31,7 +31,7 @@
         "outputParameters": [
             {
                 "name": "acoustic_object",
-                "description": "AcousticObject object."
+                "description": "The acoustic object."
             }
         ]
     }

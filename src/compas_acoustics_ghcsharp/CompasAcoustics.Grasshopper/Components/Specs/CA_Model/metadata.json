@@ -2,13 +2,13 @@
     "name": "Acoustic Scene",
     "nickname": "Scene",
     "subcategory": "Model",
-    "description": "Create an acoustic scene with the specified objects, sources and receivers. Choose its sampling rate on the body: 44.1, 48 (default) or 96 kHz.",
+    "description": "Create an acoustic scene from objects, sources and receivers. Choose its sampling rate on the body.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
             {
                 "name": "objects",
-                "description": "List of AcousticObject objects.",
+                "description": "Acoustic objects of the room.",
                 "optional": false,
                 "scriptParamAccess": 1,
                 "typeHintID": "ghdoc",
@@ -16,7 +16,7 @@
             },
             {
                 "name": "sources",
-                "description": "List of Source objects.",
+                "description": "Sources.",
                 "optional": false,
                 "scriptParamAccess": 1,
                 "typeHintID": "ghdoc",
@@ -24,7 +24,7 @@
             },
             {
                 "name": "receivers",
-                "description": "List of Receiver objects.",
+                "description": "Receivers.",
                 "optional": false,
                 "scriptParamAccess": 1,
                 "typeHintID": "ghdoc",
@@ -32,7 +32,7 @@
             },
             {
                 "name": "name",
-                "description": "Name of the acoustic scene.",
+                "description": "Name of the scene. Plot 2D uses it to tell results apart.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
@@ -41,7 +41,7 @@
         "outputParameters": [
             {
                 "name": "scene",
-                "description": "Acoustic scene object."
+                "description": "The acoustic scene."
             }
         ]
     }

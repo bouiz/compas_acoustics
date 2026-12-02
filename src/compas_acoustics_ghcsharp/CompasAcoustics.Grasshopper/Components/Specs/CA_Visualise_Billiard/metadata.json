@@ -2,7 +2,7 @@
     "name": "Visualise Billiard",
     "nickname": "Billiard",
     "subcategory": "Display",
-    "description": "Trace rays from the scene's sources and play them as balls, like a 3D billiard: each ball travels along its ray at the speed of sound and changes colour at every reflection. Press Play to set them going; the same button reads Pause while playing and holds them where they are, Rewind goes back to the start, the time slider scrubs and Speed sets how fast they move. Nothing is drawn before Play or a time. The Preview button shows or hides the balls.",
+    "description": "Trace rays from the scene's sources and play them as balls bouncing through the room, each changing colour at every reflection. Play, pause, rewind and scrub the time on the body.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
@@ -15,14 +15,14 @@
             },
             {
                 "name": "source_idx",
-                "description": "Index of the source to play from, in the order of the scene's sources. Empty (default): every source.",
+                "description": "Index of the source to play from. Empty: every source.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "n_balls",
-                "description": "Number of balls per source, one per traced ray.",
+                "description": "Number of balls per source.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int",
@@ -30,7 +30,7 @@
             },
             {
                 "name": "max_order",
-                "description": "Highest reflection order traced per ball.",
+                "description": "Highest reflection order of each ball.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int",
@@ -38,35 +38,35 @@
             },
             {
                 "name": "direction",
-                "description": "Axis of a spotlight cone to send the balls into, apex at each source. Empty (default): all directions. Needs angle.",
+                "description": "Optional. Axis of a cone to send the balls into, from each source. Needs angle.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "vector"
             },
             {
                 "name": "angle",
-                "description": "Half angle of the spotlight cone in degrees. Empty (default): all directions. Needs direction.",
+                "description": "Optional. Half angle of the cone in degrees. Needs direction.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
             },
             {
                 "name": "order",
-                "description": "Play only the first reflections of each ball: a ball ends at that order. Empty (default): all traced orders.",
+                "description": "Play only the first reflections of each ball, up to this order. Empty: all.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "time",
-                "description": "Time in ms. Alone: the balls where sound has travelled at that time (a slider scrubs). With Play: where playback stops (default: the end).",
+                "description": "Time in ms: the balls where sound has travelled at that time, or where playback stops.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
             },
             {
                 "name": "speed",
-                "description": "Playback speed, a factor of the default, which plays the whole field in 10 s: 0.5 is half as fast, 2 twice.",
+                "description": "Playback speed as a factor: 1 plays the whole field in 10 s, 2 twice as fast.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
@@ -76,7 +76,7 @@
             {
                 "name": "particles",
                 "typeHintID": "point",
-                "description": "The position of every ball that has not ended yet at the time, as points."
+                "description": "The balls still travelling at the time, as points."
             }
         ]
     }
