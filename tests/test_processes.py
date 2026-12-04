@@ -258,6 +258,22 @@ def test_one_core_runs_it_all_itself(monkeypatch, in_processes):
     assert_same(run(), alone)
 
 
+@pytest.mark.parametrize("memory, started", [(64 * 2**30, [15]), (2 * 2**30, [5]), (2**28, [])])
+def test_the_processes_fit_in_half_the_machines_memory(monkeypatch, in_processes, memory, started):
+    """With 16 cores and 200 MB each; where not one fits, the run does it all itself."""
+    alone = run()
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(processes, "_physical_memory", lambda: memory)
+    counts, start = [], processes.Pool._start
+    monkeypatch.setattr(processes.Pool, "_start", lambda pool, n: counts.append(n) or start(pool, n))
+    assert_same(run(), alone)
+    assert counts == started
+
+
+def test_the_machines_memory_is_read():
+    assert processes._physical_memory() >= 2**30
+
+
 @pytest.mark.parametrize("order", [0, 2])
 def test_a_cancelled_run_stops_its_processes_and_removes_their_files(monkeypatch, tmp_path, in_processes, order):
     monkeypatch.setattr(processes, "_WORK", STAYS)

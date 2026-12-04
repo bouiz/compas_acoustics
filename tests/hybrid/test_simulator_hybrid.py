@@ -705,12 +705,6 @@ def test_a_run_cancelled_while_it_waits_for_another_starts_nothing_of_its_own(mo
     assert (len(searches), len(traces)) == (searches_before, 0)
 
 
-def test_the_machines_memory_is_read():
-    from compas_acoustics.simulation_methods.hybrid import _physical_memory
-
-    assert _physical_memory() >= 2**30
-
-
 @pytest.mark.parametrize("method", [Ambisonics, Binaural])
 def test_pairs_rendered_together_on_threads_are_each_as_rendered_alone(method):
     sources = [Source("src", 2.0, 4.0, 1.5), Source("other", 6.0, 2.0, 1.2)]

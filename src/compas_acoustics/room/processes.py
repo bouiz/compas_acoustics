@@ -28,6 +28,8 @@ _WORK = (
     "_work(sys.argv[1])"
 )
 _FAILED = "The image source search or ray trace in processes of its own failed ({}): it runs in this one, which is slower."
+# about what a process holds, mostly Python and the libraries it imports: the package's choice
+_PROCESS_MEMORY = 200 * 2**20
 
 
 def can_start() -> bool:
@@ -37,13 +39,30 @@ def can_start() -> bool:
     return (os.cpu_count() or 1) > 1 and python.name.lower().startswith("python") and python.is_file()
 
 
+def _physical_memory() -> int:
+    """The machine's memory in bytes."""
+    if os.name != "nt":
+        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+    import ctypes
+
+    # MEMORYSTATUSEX of the Windows API
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+            (name, ctypes.c_ulonglong) for name in ("total", "available", "total_page", "available_page", "total_virtual", "available_virtual", "extended")
+        ]
+
+    status = Status(length=ctypes.sizeof(Status))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    return status.total
+
+
 class Pool:
     """The processes of one simulation, to be closed after it, as a ``with`` block does.
 
-    They start with the first tasks they are given, a process per task up to one fewer than the cores, which takes
-    seconds, and then take the tasks of every later job. They do not outlive the pool, nor this process, however it
-    ends; a cancelled job stops them. Once they failed, with a warning, or where they cannot start, the pool gives
-    no work.
+    They start with the first tasks they are given, a process per task up to one fewer than the cores and to as many
+    as fit in half the machine's memory, which takes seconds, and then take the tasks of every later job. They do not
+    outlive the pool, nor this process, however it ends; a cancelled job stops them. Once they failed, with a warning,
+    or where they cannot start, the pool gives no work.
     """
 
     def __init__(self):
@@ -70,7 +89,10 @@ class Pool:
             return None
         try:
             if self._supervisor is None:
-                self._start(min(len(tasks), (os.cpu_count() or 1) - 1))
+                processes = min(len(tasks), (os.cpu_count() or 1) - 1, int(_physical_memory() // 2 // _PROCESS_MEMORY))
+                if processes < 1:
+                    return None
+                self._start(processes)
             folder = os.path.join(self._folder, f"job{self._jobs}")
             # the job is there whole once its folder is
             os.mkdir(folder + ".part")
