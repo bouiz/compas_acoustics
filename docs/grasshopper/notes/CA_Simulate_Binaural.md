@@ -1,7 +1,13 @@
 ### The tail
 
 * **Tail** chooses the decay the late field follows: `ray_tracing` traces its own reference, `reference` follows the
-  responses connected to `reference`, and `eyring` and `sabine` predict the decay without a simulation.
+  responses connected to `reference`, `eyring` and `sabine` predict the decay without a simulation, and `target` takes
+  the reverberation time provided in `target_rt`.
+* With Tail on Target, connect `target_rt`: one reverberation time in seconds for all octave bands, or eight values
+  from 63 Hz to 8 kHz. Every surface then takes the absorption that gives this time by Eyring's formula, so the
+  model's materials set only the scattering. If no absorption can give the time in a band, the run fails and names
+  the band and its feasible range. Tail on Target without `target_rt`, or `target_rt` with another tail, gives a
+  warning and no run.
 * A connected reference needs Tail on Reference, and Tail on Reference needs a reference. Any other combination is an
   error.
 * The reference has to come from Simulate Mono, simulated for the same scene, with one response per source and
@@ -9,14 +15,14 @@
   wire also makes Grasshopper run the ray tracing first.
 * **Late envelope** on `omni` scales the late field per band to the late energy of the reference. On `directional` it
   does the same, and also scales each delay line to the share of the ray-traced energy from its direction. With an
-  Eyring or Sabine tail there is no reference to follow: the dropdown rests and the late envelope is off.
+  Eyring, Sabine or target tail there is no reference to follow: the dropdown rests and the late envelope is off.
 
 ### Rays and seed
 
 * With `n_rays` empty, Simulate Binaural takes Vorländer's count from the room's volume, at least 20000, as Simulate Mono does.
   It traces rays for the reference of a `ray_tracing` tail, or for the directional histograms of a given reference.
-  When it traces no rays (an Eyring or Sabine tail, or a given reference without a directional late envelope), it
-  ignores `n_rays` and says so in a remark.
+  When it traces no rays (an Eyring, Sabine or target tail, or a given reference without a directional late envelope),
+  it ignores `n_rays` and says so in a remark.
 * The seed starts at 42, as in the method. It drives the feedback matrices, the delay jitter and the traced rays.
   With the same seed, Simulate Binaural and Simulate Ambisonics up to ambisonic order 3 give the same late field.
 

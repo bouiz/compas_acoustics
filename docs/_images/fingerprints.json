@@ -160,11 +160,12 @@
       ]
     },
     "CA_Simulate_Ambisonics": {
-      "hash": "c1bd7f18a694",
+      "hash": "4a6e2e37b7dd",
       "inputs": [
         "scene",
         "tail",
         "reference",
+        "target_rt",
         "ism_order",
         "diffraction",
         "late_envelope",
@@ -177,11 +178,12 @@
       ]
     },
     "CA_Simulate_Binaural": {
-      "hash": "88919b941529",
+      "hash": "165fb0465b9f",
       "inputs": [
         "scene",
         "tail",
         "reference",
+        "target_rt",
         "ism_order",
         "diffraction",
         "late_envelope",
