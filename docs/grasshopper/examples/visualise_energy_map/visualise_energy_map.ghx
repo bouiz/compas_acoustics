@@ -957,8 +957,8 @@
                     <item name="Hidden" type_name="gh_bool" type_code="1">true</item>
                     <item name="InstanceGuid" type_name="gh_guid" type_code="9">bc5054bb-02a2-4764-aba0-97106d123669</item>
                     <item name="Name" type_name="gh_string" type_code="10">Material Library</item>
-                    <item name="NickName" type_name="gh_string" type_code="10">acoustic_plaster</item>
-                    <item name="material_choice" type_name="gh_string" type_code="10">{"Library":"acoustic_plaster","Name":"acoustic_plaster","Category":"Plaster \u0026 Gypsum","Absorption":[0.17,0.36,0.66,0.65,0.62,0.68,0.8],"Scattering":[0.2,0.2,0.2,0.2,0.2,0.2,0.2],"Origin":"custom","Edited":false,"IsCustom":false,"AsInTheLibrary":true,"HasNoAbsorption":false}</item>
+                    <item name="NickName" type_name="gh_string" type_code="10">acoustical_plaster_25mm</item>
+                    <item name="material_choice" type_name="gh_string" type_code="10">{"Library":"acoustical_plaster_25mm","Name":"acoustical_plaster_25mm","Category":"Plaster \u0026 Gypsum","Absorption":[0.17,0.36,0.66,0.65,0.62,0.68,0.68],"Scattering":null,"Origin":"pyroomacoustics","Edited":false,"IsCustom":false,"AsInTheLibrary":true,"HasNoAbsorption":false}</item>
                   </items>
                   <chunks count="4">
                     <chunk name="Attributes">
