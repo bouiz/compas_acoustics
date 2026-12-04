@@ -15,7 +15,7 @@
             },
             {
                 "name": "tail",
-                "description": "Decay target of the tail: ray_tracing (its own ray-traced reference), reference (the connected reference), eyring or sabine (predicted, no simulation).",
+                "description": "Decay target of the tail: ray_tracing (its own ray-traced reference), reference (the connected reference), eyring or sabine (predicted, no simulation), or target (the reverberation time given in target_rt).",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
@@ -26,6 +26,13 @@
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "ghdoc"
+            },
+            {
+                "name": "target_rt",
+                "description": "Reverberation time in s for the tail target: one value for all octave bands, or eight, 63 Hz to 8 kHz.",
+                "optional": true,
+                "scriptParamAccess": 1,
+                "typeHintID": "float"
             },
             {
                 "name": "ism_order",
@@ -90,7 +97,7 @@
             },
             {
                 "name": "late_envelope",
-                "description": "How the late field follows the reference: omni (its level per band), directional (also its direction per delay line) or off. Not used with an Eyring or Sabine tail.",
+                "description": "How the late field follows the reference: omni (its level per band), directional (also its direction per delay line) or off. Not used with an Eyring, Sabine or target tail.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"

@@ -110,6 +110,11 @@ class RoomTarget:
         )
         return cls(rt=rt[:, np.newaxis], bands=BANDS.copy(), fs=pair.fs)
 
+    @classmethod
+    def from_rt(cls, pair: Pair, rt) -> RoomTarget:
+        """A single-slope target of the given reverberation time per band, ``rt`` (8,)."""
+        return cls(rt=np.asarray(rt, dtype=float)[:, np.newaxis], bands=BANDS.copy(), fs=pair.fs)
+
     def geq_bands(self, slope: int = 0) -> np.ndarray:
         """One slope's RT on the ten-band attenuation grid: 31.25 Hz, the eight octaves, 16 kHz.
 
