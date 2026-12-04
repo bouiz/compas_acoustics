@@ -34,6 +34,7 @@ geometric sample (pyroomacoustics spreads as ``1 / r`` and delays by half its fr
 from __future__ import annotations
 
 import warnings
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import List
 from typing import Optional
@@ -47,8 +48,12 @@ from pyroomacoustics.utilities import design_highpass_filter_sos
 from scipy.signal import sosfiltfilt
 
 from .diffuse import predicted_rt
+from .geometry import PRA_STATE
 from .geometry import SYNTHESIS_BANDS
 from .geometry import RoomGeometry
+from .search import searched_sources
+from .search import searching
+from .search import take_search
 
 __all__ = [
     "MIN_RAYS",
@@ -214,6 +219,8 @@ def ray_traced_run(
     seed: Optional[int] = None,
     air=None,
     directions: Optional[Sequence[np.ndarray]] = None,
+    searched: Optional[pra.Room] = None,
+    search_processes: int = 0,
 ) -> RayTracedRun:
     """Monaural responses of every source at every microphone from one image source search and one ray trace.
 
@@ -222,14 +229,49 @@ def ray_traced_run(
     :func:`default_rays`. ``seed`` None: unseeded. ``air`` sets the speed of sound and
     the air absorption. ``directions``, one ``(n, 3)`` array of unit vectors in room coordinates per microphone, also
     returns the detected rays' energy by the direction nearest their last leg (``histograms``); the responses are
-    unchanged.
+    unchanged. ``searched``, the room of an earlier run that differed in ``duration`` alone, lends its image source
+    search, which does not depend on the duration: the run is bit for bit the one that searches. Without it
+    ``search_processes`` (at most one per source) search beside the ray trace, in this process with 0, and with the
+    same result (:mod:`~compas_acoustics.room.search`).
     """
-    room, duration, unit = _traced_room(
-        geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
+    arguments = dict(
+        max_order=max_order,
+        duration=duration,
+        n_rays=n_rays,
+        receiver_radius=receiver_radius,
+        energy_threshold=energy_threshold,
+        air_absorption=air_absorption,
+        seed=seed,
+        air=air,
+        directions=directions,
     )
-    room.image_source_model()
-    lines = _ray_tracing(room, unit)
-    rirs = _pair_responses(room)
+    from compas_acoustics.worker import jobs
+
+    # from the seed to the last draw of the tail's noise
+    with PRA_STATE:
+        jobs.check()  # cancelled while another run held the state
+        room, duration, unit = _traced_room(
+            geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
+        )
+        processes = 0 if searched is not None else min(search_processes, len(room.sources))
+        beside = nullcontext()
+        if processes > 0:
+            positions = [source.position for source in room.sources]
+            beside = searching(geometry, positions, room.mic_array.R, fs, max_order, processes, air_absorption=air_absorption, air=air)
+        with beside as wait_for_search:
+            if searched is not None:
+                take_search(room, searched_sources(searched))
+            elif wait_for_search is None:
+                room.image_source_model()
+            lines = _ray_tracing(room, unit)
+            if wait_for_search is not None:
+                # the tracer draws nothing from the generator the search and the noise draw from
+                found = wait_for_search()
+                if found is None:
+                    # from the seed again: the engine now holds the microphones' copies, which a search would see
+                    return ray_traced_run(geometry, sources, mic_positions, fs, **arguments)
+                take_search(room, found)
+        rirs = _pair_responses(room)
     histograms = None
     if unit is not None:
         histograms = [[_directional_histogram(room, line, d, duration, air_absorption) for line in per_source] for per_source, d in zip(lines, unit)]
@@ -395,15 +437,20 @@ def directional_histograms(
     :func:`ray_traced_run`, so order ``max_order`` is in the bins and in the image sources. Air absorption is applied
     per band over each bin's travel distance.
     """
-    room, duration, unit = _traced_room(
-        geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
-    )
-    # the engine is driven directly: the room's own ray_tracing would reset an omnidirectional receiver to one bin
-    for m, d in enumerate(unit):
-        room.room_engine.microphones[m].set_directions(np.asarray(d, dtype=np.float32))
-    histograms = [[] for _ in unit]
-    for _ in _each_source_traced(room):
+    from compas_acoustics.worker import jobs
+
+    # from the seed to the last ray
+    with PRA_STATE:
+        jobs.check()  # cancelled while another run held the state
+        room, duration, unit = _traced_room(
+            geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
+        )
+        # the engine is driven directly: the room's own ray_tracing would reset an omnidirectional receiver to one bin
         for m, d in enumerate(unit):
-            lines = [np.asarray(h.get_hist(), dtype=float) for h in room.room_engine.microphones[m].histograms]
-            histograms[m].append(_directional_histogram(room, lines, d, duration, air_absorption))
+            room.room_engine.microphones[m].set_directions(np.asarray(d, dtype=np.float32))
+        histograms = [[] for _ in unit]
+        for _ in _each_source_traced(room):
+            for m, d in enumerate(unit):
+                lines = [np.asarray(h.get_hist(), dtype=float) for h in room.room_engine.microphones[m].histograms]
+                histograms[m].append(_directional_histogram(room, lines, d, duration, air_absorption))
     return histograms

@@ -50,8 +50,8 @@ extra_css:
 exclude_docs: |
   _ext/
   _tools/
+  __pycache__/
   grasshopper/notes/
-  grasshopper/walkthroughs/
   grasshopper/python_equivalents.json
   _images/fingerprints.json
 
@@ -81,6 +81,10 @@ markdown_extensions:
 
 plugins:
   - search
+  # click an image to see it full size; icons stay as they are (.off-glb or the class below)
+  - glightbox:
+      skip_classes:
+        - ca-component-icon
   - mkdocstrings:
       default_handler: python
       handlers:
@@ -115,15 +119,9 @@ plugins:
             signature_crossrefs: true
 
 nav:
-  - Introduction: index.md
-  - Getting started:
-      - concepts.md
-      - Installation:
-          - installation/index.md
-          - installation/grasshopper.md
-          - installation/python.md
+  - Introduction: introduction.md
+  - Installation: installation.md
   - Python:
-      - python/tutorial.md
       - Examples: python/examples/index.md
   - Grasshopper:
       - grasshopper/getting_started.md
@@ -137,8 +135,10 @@ nav:
       - room: api/compas_acoustics.room.md
       - simulation_methods: api/compas_acoustics.simulation_methods.md
       - worker: api/compas_acoustics.worker.md
-  - Reference:
-      - troubleshooting.md
-      - contributing/docs.md
-      - changelog.md
-      - license.md
+  - Troubleshooting: troubleshooting.md
+  - Developer Guide:
+      - developer_guide/docs.md
+      - developer_guide/worker.md
+  - License: license.md
+  - Citing: citing.md
+  - Changelog: changelog.md

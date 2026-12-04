@@ -375,6 +375,19 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
+        public void AWorkerSavedBeforeItsLogOutput_ReadsWithoutAMissingOutput_AndHasTheLog()
+        {
+            var old = new WorkerComponent();
+            old.Params.UnregisterOutputParameter(old.Params.Output.Single(p => p.Name == "log"));
+            var fresh = new WorkerComponent();
+            var (back, read) = SaveThenRead(old, fresh);
+            Assert.True(read);
+            Assert.Empty(Errors(back));
+            Assert.Equal(new[] { "python", "version", "running", "log" }, fresh.Params.Output.Select(p => p.Name).ToArray());
+            Assert.Equal(old.Params.Output.Select(p => p.InstanceGuid), fresh.Params.Output.Take(3).Select(p => p.InstanceGuid));
+        }
+
+        [Fact]
         public void AnAnalyseSavedWithItsControlPortsHidden_KeepsTheChosenIndicesAndTheLayout()
         {
             var saved = new AnalyseIrComponent();

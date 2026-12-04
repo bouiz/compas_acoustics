@@ -59,6 +59,66 @@ namespace CompasAcoustics.Grasshopper
             return chosen;
         }
 
+        /// <summary>
+        /// One chart per parameter: the inputs that share a parameter and an x grid overlaid, a series per input (per channel of
+        /// an input of several), labelled by what tells them apart, their scene, their pair or both, numbered where nothing does;
+        /// the title names what they share, so an input alone is titled with its scene and pair.
+        /// </summary>
+        public static List<ParameterGoo.Content> Overlay(IReadOnlyList<ParameterGoo.Content> data)
+        {
+            var groups = new List<List<ParameterGoo.Content>>();
+            foreach (var p in data)
+            {
+                if (groups.FirstOrDefault(g => SharesAChart(g[0], p)) is { } group)
+                    group.Add(p);
+                else
+                    groups.Add(new List<ParameterGoo.Content> { p });
+            }
+            return groups.Select(Merged).ToList();
+        }
+
+        private static bool SharesAChart(ParameterGoo.Content a, ParameterGoo.Content b) =>
+            a.Name == b.Name && a.XUnit == b.XUnit && a.YUnit == b.YUnit && a.XScale == b.XScale && a.Frequencies.SequenceEqual(b.Frequencies);
+
+        private static string Joined(string scene, string pair) => scene.Length > 0 && pair.Length > 0 ? $"{scene}: {pair}" : scene + pair;
+
+        private static ParameterGoo.Content Merged(List<ParameterGoo.Content> group)
+        {
+            var scenes = group.Select(p => p.Scene).Distinct().Skip(1).Any();
+            var pairs = group.Select(p => p.Pair).Distinct().Skip(1).Any();
+            var shared = Joined(scenes ? "" : group[0].Scene, pairs ? "" : group[0].Pair);
+            var title = shared.Length == 0 ? group[0].Title : $"{group[0].Title} - {shared}";
+            if (group.Count == 1)
+                return group[0] with { Title = title };
+            var labels = Numbered(group.Select(p => Joined(scenes ? p.Scene : "", pairs ? p.Pair : "")).ToList());
+            var values = new List<double[]>();
+            var channels = new List<string>();
+            var overalls = new List<double?>();
+            for (var i = 0; i < group.Count; i++)
+            {
+                var p = group[i];
+                for (var c = 0; c < p.Values.Length; c++)
+                {
+                    values.Add(p.Values[c]);
+                    channels.Add(labels[i] + (p.Values.Length > 1 ? " " + (c < p.Channels.Length ? p.Channels[c] : $"channel {c}") : ""));
+                    overalls.Add(p.Overall);
+                }
+            }
+            return group[0] with
+            {
+                Title = title, Values = values.ToArray(), Channels = channels.ToArray(), Overall = null, Overalls = overalls.ToArray(), Scene = "", Pair = "",
+            };
+        }
+
+        /// <summary>Equal labels numbered in order, "carpet (1)", "carpet (2)"; an empty label is its number alone.</summary>
+        private static List<string> Numbered(List<string> labels) => labels.Select((label, i) =>
+        {
+            var n = labels.Take(i).Count(l => l == label) + 1;
+            if (label.Length == 0)
+                return n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return labels.Count(l => l == label) == 1 ? label : $"{label} ({n})";
+        }).ToList();
+
         /// <summary>"All" and the band parameters among <paramref name="present"/>, in <see cref="Names"/> order.</summary>
         public static (string[] values, string[] labels) OptionsFor(IReadOnlyCollection<string> present)
         {
@@ -119,7 +179,7 @@ namespace CompasAcoustics.Grasshopper
             }
             _hasParameter = !data.All(PlotSelection.IsCurve);
             _connected.UnionWith(data.Where(p => !PlotSelection.IsCurve(p)).Select(p => p.Name));
-            _charts.AddRange(PlotSelection.Select(data, Text(access, "select"), Warn));
+            _charts.AddRange(PlotSelection.Overlay(PlotSelection.Select(data, Text(access, "select"), Warn)));
         }
 
         protected override void AfterSolveInstance()

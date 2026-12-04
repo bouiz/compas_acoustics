@@ -68,7 +68,7 @@ from .base import ScatteringSolver
 
 __all__ = ["BemSolver", "cache_key", "estimate_elements", "parse_convergence", "plan_splits"]
 
-_INSTALL = "bem needs Python 3.11+ and mesh2scattering: run Install Worker (pip: compas_acoustics[lab])"
+_INSTALL = "bem needs Python 3.11+ and mesh2scattering: press Install on the Worker component (pip: compas_acoustics[lab])"
 _GRID = "receivers"
 _BODIES = ("sample", "reference")
 _POLL = 2.0  # s

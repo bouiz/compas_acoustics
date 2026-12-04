@@ -2,34 +2,34 @@
     "name": "Auralise",
     "nickname": "Auralise",
     "subcategory": "Auralisation",
-    "description": "Auralise the chosen source-receiver pairs: the impulse response of each pair convolved with an anechoic sound, the sound of its Source when the Source has one, else the one chosen here on the Anechoic sound dropdown (a bundled recording, or a file loaded with Load...) or a File Path wired to 'sound'. The signals keep the format of their impulse responses: mono (Simulate Mono), binaural (Simulate Binaural) or ambisonic (Simulate Ambisonics). Choose the level on the body: 'none' (default) keeps the raw level and may clip; 'relative' takes one gain from every connected pair convolved with its sound, not only the chosen ones, so the loudest connected pair would peak at -1 dBFS and a chosen pair keeps its level difference to it; 'individual' brings each signal to -1 dBFS. Save auralisation writes the signals of the chosen pairs as WAV files: choose a folder and a name (take.wav saves take_mic_<r>_<s>.wav, with r and s the receiver and source indices, as take_mic_0_0.wav, take_mic_0_1.wav, ...). Save RIR writes the impulse responses of the chosen pairs the same way, at the chosen level ('relative' from every connected response) and each with a JSON file of its metadata, including the factor back to its raw level.",
+    "description": "Auralise the chosen source-receiver pairs: convolve each impulse response with an anechoic sound, the one of its Source or the one chosen on the body. Several sources are added into one signal per receiver. The signals keep the format of their impulse responses: mono, binaural or ambisonic. Choose the level on the body, and save the signals or the impulse responses as WAV files.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
             {
                 "name": "irs",
-                "description": "ImpulseResponse object(s), as Simulate gives them, one per source-receiver pair. Sources and receivers are numbered over the responses as connected, in the order they come: the n-th distinct source (receiver) is source (receiver) n, so a filtered or reordered list renumbers the pairs. The 'relative' level takes its gain from every pair connected here.",
+                "description": "Impulse responses from a Simulate component, one per source-receiver pair. Sources and receivers are numbered in the order the responses arrive.",
                 "optional": false,
                 "scriptParamAccess": 2,
                 "typeHintID": "ghdoc"
             },
             {
                 "name": "source_idx",
-                "description": "Index or indices of the source(s) to auralise, counted over the connected responses. Dropdown: All, or 'n: name'. Empty auralises every source.",
+                "description": "Index or indices of the sources to auralise. Empty or All: every source. Several sources are added at each receiver.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "int"
             },
             {
                 "name": "receiver_idx",
-                "description": "Index or indices of the receiver(s) to auralise, counted over the connected responses. Dropdown: All, or 'n: name'. Empty auralises every receiver.",
+                "description": "Index or indices of the receivers to auralise. Empty or All: every receiver.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "int"
             },
             {
                 "name": "sound",
-                "description": "Anechoic sound to convolve with the responses whose Source has none (a Source's own sound wins). On the Anechoic sound dropdown: one of the bundled anechoic recordings, or Load... to choose a sound file (.wav, .flac, .aiff, .ogg, .mp3), which the dropdown then lists by its name; nothing is chosen by default, and the dropdown reads '...'. A File Path connected here takes precedence. When a chosen pair's Source has no sound either, Auralise warns and renders nothing.",
+                "description": "Anechoic sound for the sources that have none of their own: a bundled recording or a file loaded with Load... on the body, or a File Path wired here, which takes precedence. Not used when sources are added; nothing is chosen by default.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
@@ -38,7 +38,7 @@
         "outputParameters": [
             {
                 "name": "signals",
-                "description": "One branch per chosen source-receiver pair, path {receiver;source}: the auralised signal in the format of its impulse response, shaped (samples, channels). The Audio Player plays mono (on both channels) and binaural; ambisonic signals are for saving."
+                "description": "The auralised signals: one branch per source-receiver pair {receiver;source}, or per receiver {receiver} when sources are added. Connect them to Audio Player, or save them."
             }
         ]
     }

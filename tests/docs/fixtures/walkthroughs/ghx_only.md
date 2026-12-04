@@ -1,3 +1,0 @@
-Grasshopper only
-
-A definition.

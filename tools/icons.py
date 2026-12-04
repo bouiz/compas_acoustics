@@ -29,7 +29,6 @@ ACCENTS = {
     "Auralisation": (255, 127, 14),
     "Display": (23, 160, 190),
     "Util": (110, 110, 110),
-    "Optimization": (170, 150, 20),
     "Lab": (140, 86, 75),
 }
 
@@ -164,12 +163,6 @@ def play(image, d, accent):
     d.polygon([(36, 26), (36, 70), (72, 48)], fill=accent)
 
 
-def target(image, d, accent):
-    _ring(d, 48, 48, 38, DARK, W - 2)
-    _ring(d, 48, 48, 24, accent)
-    _dot(d, 48, 48, 9, accent)
-
-
 def reflections(image, d, accent):
     _line(d, [(74, 8), (74, 88)], DARK, W + 2)
     _line(d, [(16, 18), (70, 48), (16, 78)], accent)
@@ -208,11 +201,6 @@ def gear(image, d, accent):
     _dot(d, 48, 48, 12, accent)
 
 
-def install(image, d, accent):
-    d.polygon([(38, 12), (58, 12), (58, 42), (74, 42), (48, 70), (22, 42), (38, 42)], fill=accent)
-    _line(d, [(14, 66), (14, 84), (82, 84), (82, 66)], DARK)
-
-
 def sample(image, d, accent):
     # a sawtooth relief over its baseplate
     _line(d, [(8, 60), (24, 28), (24, 60), (40, 28), (40, 60), (56, 28), (56, 60), (72, 28), (72, 60), (88, 60)], accent)
@@ -249,13 +237,11 @@ GLYPHS = {
     "CA_Auralise": auralise,
     "CA_Construct_Material": material,
     "CA_Deconstruct_Material": deconstruct_material,
-    "CA_Install_Worker": install,
     "CA_Material_Library": library,
     "CA_Model": room,
     "CA_Plot_2D": chart,
     "CA_Polar_Preview": balloon,
     "CA_Receiver": receiver,
-    "CA_Regularized_Fitness": target,
     "CA_Scattering_Lab": lab,
     "CA_Scattering_Sample": sample,
     "CA_Simulate_Ambisonics": ambisonics,

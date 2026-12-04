@@ -60,16 +60,17 @@ namespace CompasAcoustics.Grasshopper
             return read;
         }
 
-        /// <summary>The branch of each pair, {receiver;source}, and the suffix its parameters' titles take.</summary>
-        public static List<(GH_Path Path, string TitleSuffix)> Branches(IReadOnlyList<Pair> chosen) =>
-            chosen.Select(p => (PairChoice.PathOf(p), $" - {p.Response.SourceName} to {p.Response.ReceiverName}")).ToList();
+        /// <summary>The branch of each pair, {receiver;source}, the name of the scene its response was simulated in, and the pair, "source to receiver".</summary>
+        public static List<(GH_Path Path, string Scene, string Pair)> Branches(IReadOnlyList<Pair> chosen) =>
+            chosen.Select(p => (PairChoice.PathOf(p), p.Response.Generation.TryGetValue("scene", out var scene) ? scene as string ?? "" : "",
+                $"{p.Response.SourceName} to {p.Response.ReceiverName}")).ToList();
 
-        /// <summary>The parameter with <paramref name="suffix"/> after its title; its name stays what Plot 2D selects by.</summary>
-        public static ParameterGoo Titled(ParameterGoo parameter, string suffix) => new(parameter.Value with { Title = parameter.Value.Title + suffix });
+        /// <summary>The parameter labelled with its scene and pair, which Plot 2D names its charts and series by; its name and title stay.</summary>
+        public static ParameterGoo Labelled(ParameterGoo parameter, string scene, string pair) => new(parameter.Value with { Scene = scene, Pair = pair });
 
         /// <summary>The key of a call: the worker's arguments and the branches the results go to, which a kept result must not take from an earlier call.</summary>
-        public static string CallKey(object?[] args, IReadOnlyList<(GH_Path Path, string TitleSuffix)> branches) =>
-            BackgroundRuns.Key("analysis", args, new Dictionary<string, object?>()) + string.Concat(branches.Select(b => $"|{b.Path}{b.TitleSuffix}"));
+        public static string CallKey(object?[] args, IReadOnlyList<(GH_Path Path, string Scene, string Pair)> branches) =>
+            BackgroundRuns.Key("analysis", args, new Dictionary<string, object?>()) + string.Concat(branches.Select(b => $"|{b.Path}{b.Scene}|{b.Pair}"));
 
         protected override void Solve(IGH_DataAccess access)
         {
@@ -82,7 +83,7 @@ namespace CompasAcoustics.Grasshopper
             {
                 var result = outcome.Result;
                 ShowNotes(result);
-                var paths = (List<(GH_Path Path, string TitleSuffix)>)outcome.Context!;
+                var paths = (List<(GH_Path Path, string Scene, string Pair)>)outcome.Context!;
                 Status(timeScale == "db" ? "time in dB" : "time linear");
                 var parameters = new DataTree<ParameterGoo>();
                 var time = new DataTree<ParameterGoo>();
@@ -90,10 +91,10 @@ namespace CompasAcoustics.Grasshopper
                 var analyses = ((IEnumerable<object?>)result["analyses"]!).Cast<IDictionary<string, object?>>().ToList();
                 for (var i = 0; i < analyses.Count; i++)
                 {
-                    var (path, suffix) = paths[i];
-                    parameters.AddRange(((IEnumerable<object?>)analyses[i]["parameters"]!).Cast<IDictionary<string, object?>>().Select(p => Titled(ParameterGoo.FromDictionary(p), suffix)), path);
-                    time.Add(Titled(ParameterGoo.FromDictionary((IDictionary<string, object?>)analyses[i]["time"]!), suffix), path);
-                    frequency.Add(Titled(ParameterGoo.FromDictionary((IDictionary<string, object?>)analyses[i]["frequency"]!), suffix), path);
+                    var (path, scene, pair) = paths[i];
+                    parameters.AddRange(((IEnumerable<object?>)analyses[i]["parameters"]!).Cast<IDictionary<string, object?>>().Select(p => Labelled(ParameterGoo.FromDictionary(p), scene, pair)), path);
+                    time.Add(Labelled(ParameterGoo.FromDictionary((IDictionary<string, object?>)analyses[i]["time"]!), scene, pair), path);
+                    frequency.Add(Labelled(ParameterGoo.FromDictionary((IDictionary<string, object?>)analyses[i]["frequency"]!), scene, pair), path);
                 }
                 access.SetDataTree(0, parameters);
                 access.SetDataTree(1, time);

@@ -21,6 +21,9 @@ namespace CompasAcoustics.Grasshopper
             return Hsv(240.0 * (1.0 - t), 0.85, 0.95);
         }
 
+        /// <summary>Whether colours can run over <paramref name="given"/>: two different, finite ends.</summary>
+        public static bool IsScale(Interval given) => double.IsFinite(given.T0) && double.IsFinite(given.T1) && given.T0 != given.T1;
+
         /// <summary>The scale's ends: the given interval, else the lowest and highest finite value (0, 0 when there is none).</summary>
         public static (double low, double high) Range(IEnumerable<double> values, Interval? given)
         {

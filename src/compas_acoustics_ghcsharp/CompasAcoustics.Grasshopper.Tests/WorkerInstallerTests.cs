@@ -93,6 +93,32 @@ namespace CompasAcoustics.Grasshopper.Tests
             Assert.False(File.Exists(Config));
         }
 
+        [Theory]
+        [InlineData("compas_acoustics[lab]>=")]
+        [InlineData("venv")]
+        public void AReinstallThatFails_LeavesNoRecordOfTheReplacedWorker(string step)
+        {
+            Installer().Install(_ => { });
+            _failOn = step;
+
+            Assert.Throws<WorkerException>(() => Installer().Install(_ => { }));
+
+            Assert.False(File.Exists(Config));
+        }
+
+        [Fact]
+        public void AReinstallThatFailsBeforeItStopsTheWorkers_KeepsTheInstalledOne()
+        {
+            Installer().Install(_ => { });
+            _stops.Clear();
+            _failOn = "--target";
+
+            Assert.Throws<WorkerException>(() => Installer().Install(_ => { }));
+
+            Assert.Empty(_stops);
+            Assert.True(File.Exists(Config));
+        }
+
         [Fact]
         public void Install_WithoutRhinosPython_SaysWhatToDo()
         {

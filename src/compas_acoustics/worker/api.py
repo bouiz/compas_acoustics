@@ -41,7 +41,6 @@ from compas_acoustics.analyser import PARAMETERS
 from compas_acoustics.analyser import frequency_response
 from compas_acoustics.analyser import time_response
 from compas_acoustics.auraliser import Auraliser
-from compas_acoustics.fitness import regularized_fitness as _regularized_fitness
 from compas_acoustics.pb import SCHEMA
 from compas_acoustics.pb.types import Audio
 from compas_acoustics.room.pra import CARDIOID_P
@@ -68,7 +67,6 @@ __all__ = [
     "ray_field",
     "energy_map",
     "specular_reflections",
-    "regularized_fitness",
     "pause",
     "resume",
     "playback_status",
@@ -350,66 +348,84 @@ def _sound_path(sound, fix=None):
     return sound
 
 
-def auralise(irs, sound, chosen, labels, level="relative", save_folder=None, save_name=None):
-    """``{"signals": [{"label", "audio": Audio}], "peak_dbfs": float, "warnings": [str]}``: the chosen impulse
-    responses convolved with their anechoic sounds, one signal per chosen response in the order of ``chosen``.
+def auralise(irs, sound, chosen, labels, level="relative", save_folder=None, save_name=None, reference=None):
+    """``{"signals": [{"label", "audio": Audio}], "peak_dbfs": float, "warnings": [str]}``: the chosen groups of
+    impulse responses convolved with their anechoic sounds, one signal per group in the order of ``chosen``.
 
-    A response takes the ``sound_file`` of its source when that has one, else ``sound``: the name of a bundled recording
+    ``irs`` holds every connected response and ``chosen`` the groups to render, each a list of indices into ``irs``
+    (a bare index is a group of one), with one label each in ``labels``. A group of one is a source-receiver pair; a
+    group of several is a mix: its responses, the sources at one receiver, each convolved with its sound and added.
+
+    A pair takes the ``sound_file`` of its source when that has one, else ``sound``: the name of a bundled recording
     (``'female_speech'``, ``'male_speech'``, ``'viola'``, ``'guitar'`` or ``'castanets'``) or the path of a sound file,
-    None when every chosen response's source has a sound.
+    None when every chosen pair's source has a sound. In a mix every source needs its own ``sound_file``, and ``sound``
+    is not used: a source without one is a ``ValueError`` that names it.
 
-    ``irs`` holds every connected response, ``chosen`` the indices of those to render and ``labels`` one label per
-    chosen response. ``level``: ``'relative'`` (one gain from every response of ``irs`` convolved with its sound, the
-    loudest at -1 dBFS, so a chosen response renders as in a run of all of them; a response with no sound, neither its
-    source's nor ``sound``, is left out, and ``warnings`` names it), ``'individual'`` or ``'none'`` (only the chosen
-    responses are convolved). A source's sound file that is not there is a ``ValueError`` that names the Source's
-    dropdown. With a ``save_folder`` each signal is also
-    written there as ``<save_name or 'convolved_sound'>_mic_<label>.wav``.
+    ``level``: ``'relative'`` (one gain from every group of ``reference`` convolved with its sounds, the loudest at
+    -1 dBFS, so a chosen group renders as in a run of all of them; ``reference`` None is every response of ``irs``
+    alone, and a response with no sound, neither its source's nor ``sound``, is then left out, and ``warnings`` names
+    it), ``'individual'`` or ``'none'`` (only the chosen groups are convolved). A source's sound file that is not
+    there is a ``ValueError`` that names the Source's dropdown. With a ``save_folder`` each signal is also written there
+    as ``<save_name or 'convolved_sound'>_mic_<label>.wav``.
     """
     level = _checked_level(level)
     sound = _sound_path(sound) if sound else None
     irs = list(irs)
+    chosen = [[group] if isinstance(group, int) else list(group) for group in chosen]
+    reference = None if reference is None else [[group] if isinstance(group, int) else list(group) for group in reference]
 
     def sound_of(index):
         own = getattr(irs[index].source, "sound_file", None)
         return _sound_path(own, _SOURCE_SOUND_FIX) if own else sound
 
-    for index, label in zip(chosen, labels):
-        if sound_of(index) is None:
-            raise ValueError(f"No sound to auralise {label}: its source '{irs[index].source.name}' has no sound and Auralise has none.")
+    for group in chosen + (reference or []):
+        silent = [irs[i].source.name for i in group if not getattr(irs[i].source, "sound_file", None)]
+        if len(group) > 1 and silent:
+            names = ", ".join(f"'{name}'" for name in silent)
+            raise ValueError(
+                f"To mix the sources at receiver '{irs[group[0]].receiver.name}', each needs its own sound on its Source's Anechoic sound "
+                f"dropdown: source {names} {'has' if len(silent) == 1 else 'have'} none."
+            )
+    for group, label in zip(chosen, labels):
+        if sound_of(group[0]) is None:
+            raise ValueError(f"No sound to auralise {label}: its source '{irs[group[0]].source.name}' has no sound and Auralise has none.")
     relative = level == "relative"
     with _user_warnings() as messages:
-        kept = set(chosen)
+        measured = []
+        if relative:
+            measured = [[i] for i in range(len(irs))] if reference is None else reference
+            silent = [i for group in measured for i in group if sound_of(i) is None]
+            if silent:
+                pairs = ", ".join(f"source '{irs[i].source.name}' to receiver '{irs[i].receiver.name}'" for i in silent)
+                warnings.warn(f"Left out of the relative level, no sound on their Source or on Auralise: {pairs}.")
+            measured = [group for group in measured if not any(i in silent for i in group)]
+        wanted = {tuple(group) for group in chosen}
         auralisers = {}
         signals = {}
         peaks = []
-        convolved = [i for i in range(len(irs)) if sound_of(i) is not None] if relative else chosen
-        silent = [irs[i] for i in range(len(irs)) if relative and i not in convolved]
-        if silent:
-            pairs = ", ".join(f"source '{ir.source.name}' to receiver '{ir.receiver.name}'" for ir in silent)
-            warnings.warn(f"Left out of the relative level, no sound on their Source or on Auralise: {pairs}.")
-        for k, index in enumerate(convolved):
+        for k, key in enumerate(dict.fromkeys([tuple(group) for group in measured + chosen])):
             jobs.progress("rendering", k)
-            auraliser = Auraliser([irs[index]], anechoic_sounds=[sound_of(index)])
+            auraliser = Auraliser([irs[i] for i in key], anechoic_sounds=[sound_of(i) for i in key])
             signal = auraliser.convolve()
-            if index in kept:
-                auralisers[index], signals[index] = auraliser, signal
-            # the shared gain needs only each pair's peak: an unchosen pair's signal is not kept
-            if relative:
+            if key in wanted:
+                auralisers[key], signals[key] = auraliser, signal
+            # the shared gain needs only each reference group's peak: a group not chosen keeps no signal
+            if relative and list(key) in measured:
                 peaks.append(np.max(np.abs(signal), initial=0.0))
+        keys = [tuple(group) for group in chosen]
         if relative:
             shared = Auraliser.render_gains(peaks, level, -1.0)[0]
-            gains = {index: shared for index in chosen}
+            gains = {key: shared for key in keys}
         else:
-            gains = dict(zip(chosen, Auraliser.render_gains([signals[index] for index in chosen], level, -1.0)))
+            gains = dict(zip(keys, Auraliser.render_gains([signals[key] for key in keys], level, -1.0)))
         rendered = []
         peak = -np.inf
-        for index, label in zip(chosen, labels):
-            leveled = signals[index] * gains[index]
+        for key, label in zip(keys, labels):
+            leveled = signals[key] * gains[key]
             peak = max(peak, Auraliser.peak_dbfs(leveled))
-            rendered.append({"label": label, "audio": Audio(leveled, auralisers[index].sampling_rate, irs[index].format)})
+            rendered.append({"label": label, "audio": Audio(leveled, auralisers[key].sampling_rate, irs[key[0]].format)})
             if save_folder:
-                auralisers[index].export_convolved_sound(os.path.join(save_folder, f"{save_name or 'convolved_sound'}_mic_{label}.wav"), signals[index], gain=gains[index])
+                auralisers[key].export_convolved_sound(os.path.join(save_folder, f"{save_name or 'convolved_sound'}_mic_{label}.wav"), signals[key], gain=gains[key])
     return {"signals": rendered, "peak_dbfs": float(peak), "warnings": messages}
 
 
@@ -496,7 +512,7 @@ def sound_samples(path):
 
 
 # =============================================================================
-# Rays and reflections: what Visualise Rays and Visualise Reflections trace; Regularized Fitness
+# Rays and reflections: what Visualise Rays and Visualise Reflections trace
 # =============================================================================
 
 
@@ -568,10 +584,6 @@ def specular_reflections(scene, orders=None, source_index=None, receiver_index=N
     reflections = found.filter(source=source_index, receiver_index=receiver_index, order=orders)
     counts = [[o, sum(1 for path in reflections if path.order == o)] for o in reflections.orders]
     return {"reflections": reflections, "counts": counts, "warnings": notes + messages}
-
-
-def regularized_fitness(values, target, k=1.0):
-    return float(_regularized_fitness(list(values), target, 1.0 if k is None else k))
 
 
 # =============================================================================

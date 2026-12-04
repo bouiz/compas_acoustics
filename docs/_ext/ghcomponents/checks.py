@@ -30,24 +30,13 @@ def section(heading: str, items: list[tuple[str, str]], fix: list[str], anchor: 
 def run(
     *,
     components: list[Stale],
-    ghx: list[Stale],
-    py: list[Stale],
     unknown_subcategories: list[tuple[str, str]],
     missing_equivalents: list[str],
-    missing_docstrings: list[str],
-    missing_walkthroughs: list[str],
-    walkthroughs_dir: str,
 ) -> list[str]:
     report = []
     if components:
         items = [(s.name, "no screenshot" if s.reason == "no image" else s.reason) for s in components]
         report.append(section("Grasshopper component screenshots are out of date:", items, CAPTURE, "screenshots"))
-    if ghx:
-        report.append(section("Grasshopper example images are out of date:", [(s.name, s.reason) for s in ghx], CAPTURE, "example-images"))
-    if py:
-        report.append(
-            section("Python example outputs are out of date:", [(s.name, s.reason) for s in py], ["Run: invoke docs-images", "Commit docs/_images/."], "example-outputs")
-        )
     if unknown_subcategories:
         report.append(
             section(
@@ -64,24 +53,6 @@ def run(
                 [(key, "no entry") for key in missing_equivalents],
                 ["Add an entry to docs/grasshopper/python_equivalents.json (a dotted path, or null for Grasshopper only)."],
                 "python-equivalents",
-            )
-        )
-    if missing_docstrings:
-        report.append(
-            section(
-                "Python examples have no docstring:",
-                [(name, "no docstring") for name in missing_docstrings],
-                ["Start the script with a docstring: a one-line title, a blank line, then a paragraph on what it shows."],
-                "example-docstrings",
-            )
-        )
-    if missing_walkthroughs:
-        report.append(
-            section(
-                "Grasshopper examples have no walkthrough:",
-                [(name, "no {}/{}.md".format(walkthroughs_dir, name)) for name in missing_walkthroughs],
-                ["Write {}/<name>.md: a title line, a paragraph on what the definition does, then one numbered step per group.".format(walkthroughs_dir)],
-                "walkthroughs",
             )
         )
     return report
