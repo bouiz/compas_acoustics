@@ -52,13 +52,27 @@ PRA_STATE = threading.RLock()
 
 
 @contextmanager
+def pra_state() -> Iterator[None]:
+    """Holds ``PRA_STATE``. A cancelled job stops here, also while it waits for the simulation that holds the state."""
+    from compas_acoustics.worker import jobs
+
+    while not PRA_STATE.acquire(timeout=0.05):
+        jobs.check()
+    try:
+        jobs.check()
+        yield
+    finally:
+        PRA_STATE.release()
+
+
+@contextmanager
 def pra_octave_grid() -> Iterator[None]:
     """Start pyroomacoustics' octave grid, process-wide state read when a room is built, at ``SYNTHESIS_BANDS[0]``.
 
     Restored on exit. At its default of 125 Hz a 48 kHz room has 8 bands against 7 wall coefficients.
     """
     key = "octave_bands_base_freq"
-    with PRA_STATE:
+    with pra_state():
         previous = pra.constants.get(key)
         pra.constants.set(key, SYNTHESIS_BANDS[0])
         try:
@@ -804,7 +818,7 @@ class RoomGeometry:
         def is_inside(p, include_borders=True):
             # its own test still runs, its answer unused: it draws from pyroomacoustics' generator, from which the
             # ray-traced responses draw their noise, so a seed gives the responses pyroomacoustics' own calls give
-            with PRA_STATE:
+            with pra_state():
                 crossings(p, include_borders)
             return self.is_inside(p)
 

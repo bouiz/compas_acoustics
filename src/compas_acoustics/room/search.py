@@ -16,7 +16,11 @@ def searched_sources(room) -> list:
 
 def search_source(room, index: int) -> tuple:
     """Searches the image sources of source ``index`` of ``room`` alone, as pyroomacoustics' ``Room.image_source_model``
-    does for every source in turn, and returns what it found (:func:`searched_sources`)."""
+    does for every source in turn, and returns what it found (:func:`searched_sources`). A cancelled job does not
+    start it."""
+    from compas_acoustics.worker import jobs
+
+    jobs.check()
     sources = room.sources
     room.sources = [sources[index]]
     try:

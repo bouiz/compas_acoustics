@@ -274,6 +274,30 @@ def test_the_machines_memory_is_read():
     assert processes._physical_memory() >= 2**30
 
 
+@pytest.mark.parametrize("cancelled_in, searches", [(1, 0), (2, 3)])
+def test_a_cancelled_run_starts_no_part_and_no_search_here(monkeypatch, cancelled_in, searches):
+    """Without processes: cancelled in the first part, it does not search; in the second, it does not trace a third."""
+    import pyroomacoustics as pra
+
+    def traced(*part):
+        traces.append(part)
+        if len(traces) == cancelled_in:
+            jobs.cancel("cancelled")
+        return trace(*part)
+
+    searched, traces = [], []
+    search, trace = pra.Room.image_source_model, raytracing._traced_part
+    monkeypatch.setattr(pra.Room, "image_source_model", lambda room: searched.append(room) or search(room))
+    monkeypatch.setattr(raytracing, "_traced_part", traced)
+    jobs.start("cancelled")
+    try:
+        with pytest.raises(jobs.Cancelled):
+            run()
+    finally:
+        jobs.finish("cancelled")
+    assert (len(traces), len(searched)) == (cancelled_in, searches)
+
+
 @pytest.mark.parametrize("order", [0, 2])
 def test_a_cancelled_run_stops_its_processes_and_removes_their_files(monkeypatch, tmp_path, in_processes, order):
     monkeypatch.setattr(processes, "_WORK", STAYS)

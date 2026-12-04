@@ -50,9 +50,9 @@ from pyroomacoustics.utilities import design_highpass_filter_sos
 from scipy.signal import sosfiltfilt
 
 from .diffuse import predicted_rt
-from .geometry import PRA_STATE
 from .geometry import SYNTHESIS_BANDS
 from .geometry import RoomGeometry
+from .geometry import pra_state
 from .processes import Pool
 from .search import search_source
 from .search import searched_sources
@@ -247,11 +247,8 @@ def ray_traced_run(
     with the same result (:func:`_searched_and_traced`): those of ``pool``, which the runs of one simulation share,
     or of a pool of this run alone.
     """
-    from compas_acoustics.worker import jobs
-
     # from the seed to the last draw of the tail's noise
-    with PRA_STATE:
-        jobs.check()  # cancelled while another run held the state
+    with pra_state():
         room, duration, unit = _traced_room(
             geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
         )
@@ -416,8 +413,10 @@ def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List
     (:mod:`~compas_acoustics.room.processes`), while the sources are searched here, from the first on, until a process
     has taken the rest. A pool that runs takes every part. No estimate is involved, the image source search having
     none that holds. Wherever a part is traced or a source searched, the result is the same, bit for bit; where the
-    processes fail or cannot start, it all runs here.
+    processes fail or cannot start, it all runs here. A cancelled job starts no part and no search here.
     """
+    from compas_acoustics.worker import jobs
+
     n_sources = len(room.sources)
     if n_sources == 0:
         return []
@@ -450,6 +449,7 @@ def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List
                 found[s] = search_source(room, s)
         tracer = _tracer(job) if tracer is None else tracer
         for s, k in parts[traced:]:
+            jobs.check()
             totals[s] = _added(totals[s], _traced_part(tracer, job["trace"], s, k))
     here = set(found)
     if results is not None:
@@ -548,11 +548,8 @@ def directional_histograms(
     :func:`ray_traced_run`, so order ``max_order`` is in the bins and in the image sources. Air absorption is applied
     per band over each bin's travel distance.
     """
-    from compas_acoustics.worker import jobs
-
     # from the seed to the last ray
-    with PRA_STATE:
-        jobs.check()  # cancelled while another run held the state
+    with pra_state():
         room, duration, unit = _traced_room(
             geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
         )
