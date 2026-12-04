@@ -178,7 +178,7 @@ class _HybridMethod(SimulationMethod):
         if not context.sources or not context.receivers:
             return {}
 
-        _warn_if_the_search_is_slow(geometry, self.image_source_order)
+        _warn_if_the_search_is_slow(geometry, self.image_source_order, len(context.receivers))
         from compas_acoustics.worker import jobs
 
         # With a late envelope the method's own reference is traced with the histogram's ray count in both modes;

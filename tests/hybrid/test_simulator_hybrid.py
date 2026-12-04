@@ -691,10 +691,10 @@ def test_a_run_cancelled_while_it_waits_for_another_starts_nothing_of_its_own(mo
         method = method(seed=1, **FAST)
         searches_before = 0
     waited, searches, traces = [], [], []
-    lock, search, trace = module.PRA_STATE, pra.Room.image_source_model, module._each_source_traced
+    lock, search, trace = module.PRA_STATE, pra.Room.image_source_model, module._traced_part
     monkeypatch.setattr(module, "PRA_STATE", CancelledInTheQueue())
     monkeypatch.setattr(pra.Room, "image_source_model", lambda room: searches.append(room) or search(room))
-    monkeypatch.setattr(module, "_each_source_traced", lambda room: traces.append(room) or trace(room))
+    monkeypatch.setattr(module, "_traced_part", lambda *part: traces.append(part) or trace(*part))
     jobs.start("waiting")
     try:
         with pytest.raises(jobs.Cancelled):

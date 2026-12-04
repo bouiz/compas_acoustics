@@ -1,0 +1,193 @@
+"""Processes that take tasks of a simulation: image source searches and parts of the ray trace.
+
+pyroomacoustics' search and ray tracer run on one core each and hold the interpreter's lock, so only processes run them
+at once. What a task is, and what its result, is :func:`compas_acoustics.room.raytracing._task`'s to say: here the
+tasks of a job are a list, and each process takes those no other took yet, as the process that gave them may too.
+"""
+
+from __future__ import annotations
+
+import os
+import pickle
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import warnings
+from pathlib import Path
+
+__all__ = ["Pool", "can_start"]
+
+_SUPERVISOR = str(Path(__file__).with_name("_supervisor.py"))
+# What each process runs: not the caller's script, which may have no main guard. It imports from where this one does.
+_WORK = (
+    "import os, pickle, sys\n"
+    "with open(os.path.join(sys.argv[1], 'path'), 'rb') as file: sys.path[:] = pickle.load(file)\n"
+    "from compas_acoustics.room.processes import _work\n"
+    "_work(sys.argv[1])"
+)
+_FAILED = "The image source search or ray trace in processes of its own failed ({}): it runs in this one, which is slower."
+
+
+def can_start() -> bool:
+    """Whether processes can be started and run beside this one: not on one core, nor where ``sys.executable`` is a
+    program that embeds Python, which must not be started again."""
+    python = Path(sys.executable or "")
+    return (os.cpu_count() or 1) > 1 and python.name.lower().startswith("python") and python.is_file()
+
+
+class Pool:
+    """The processes of one simulation, to be closed after it, as a ``with`` block does.
+
+    They start with the first tasks they are given, a process per task up to one fewer than the cores, which takes
+    seconds, and then take the tasks of every later job. They do not outlive the pool, nor this process, however it
+    ends; a cancelled job stops them. Once they failed, with a warning, or where they cannot start, the pool gives
+    no work.
+    """
+
+    def __init__(self):
+        self._supervisor = None
+        self._folder = None
+        self._jobs = 0
+        self._usable = True
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *error):
+        self.close()
+
+    @property
+    def started(self) -> bool:
+        """Whether the processes run: tasks then cost no start."""
+        return self._usable and self._supervisor is not None
+
+    def work(self, job: dict, tasks: list):
+        """Gives the processes ``tasks`` of ``job``, which they take in that order, and returns the work
+        (:meth:`_Work.claim`, :meth:`_Work.results`), or None where they do not run."""
+        if not self._usable or not tasks or not can_start():
+            return None
+        try:
+            if self._supervisor is None:
+                self._start(min(len(tasks), (os.cpu_count() or 1) - 1))
+            folder = os.path.join(self._folder, f"job{self._jobs}")
+            # the job is there whole once its folder is
+            os.mkdir(folder + ".part")
+            with open(os.path.join(folder + ".part", "job"), "wb") as file:
+                pickle.dump(dict(job, module=__file__, tasks=tasks), file)
+            os.rename(folder + ".part", folder)
+            self._jobs += 1
+        except Exception as error:
+            self._fail(error)
+            return None
+        return _Work(self, folder, len(tasks))
+
+    def close(self) -> None:
+        self._usable = False
+        if self._supervisor is not None:
+            # closing its input makes it kill the processes
+            self._supervisor.stdin.close()
+            self._supervisor.wait()
+            self._supervisor = None
+        if self._folder is not None:
+            shutil.rmtree(self._folder, ignore_errors=True)
+            self._folder = None
+
+    def _start(self, processes: int) -> None:
+        self._folder = tempfile.mkdtemp(prefix="compas_acoustics_processes_")
+        with open(os.path.join(self._folder, "path"), "wb") as file:
+            pickle.dump(sys.path, file)
+        with open(os.path.join(self._folder, "log"), "wb") as log:
+            self._supervisor = subprocess.Popen(
+                [sys.executable, "-I", "-S", _SUPERVISOR, self._folder, str(processes), sys.executable, "-c", _WORK],
+                stdin=subprocess.PIPE,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                **({"creationflags": 0x08000000} if os.name == "nt" else {}),  # CREATE_NO_WINDOW
+            )
+
+    def _fail(self, error) -> None:
+        self.close()
+        warnings.warn(_FAILED.format(error), UserWarning, stacklevel=6)
+
+
+class _Work:
+    """The tasks of one job in a :class:`Pool`."""
+
+    def __init__(self, pool: Pool, folder: str, n_tasks: int):
+        self._pool = pool
+        self._folder = folder
+        self._n_tasks = n_tasks
+        self._here = set()
+
+    def claim(self, index: int) -> bool:
+        """Whether task ``index`` is this process's to do: no other process took it, and none will."""
+        if _claimed(self._folder, index):
+            self._here.add(index)
+            return True
+        return False
+
+    def results(self):
+        """Waits for the processes and returns an iterator of the results in the order of the tasks, None for those
+        claimed here; or None, with a warning, if the processes failed. A cancelled job stops the wait."""
+        from compas_acoustics.worker import jobs
+
+        supervisor, top = self._pool._supervisor, self._pool._folder
+        waited = [os.path.join(self._folder, f"result{i}") for i in range(self._n_tasks) if i not in self._here]
+        while True:
+            jobs.check()
+            waited = [path for path in waited if not os.path.exists(path)]
+            if not waited:
+                return self._loaded()
+            if supervisor.poll() is not None:
+                log = Path(top, "log").read_text(errors="replace").strip().splitlines()
+                self._pool._fail(log[-1] if log else f"exit code {supervisor.returncode}")
+                return None
+            time.sleep(0.02)
+
+    def _loaded(self):
+        # one at a time: the parts of a long trace in many directions are large
+        for i in range(self._n_tasks):
+            if i in self._here:
+                yield None
+                continue
+            path = os.path.join(self._folder, f"result{i}")
+            with open(path, "rb") as file:
+                result = pickle.load(file)
+            os.remove(path)
+            yield result
+
+
+def _claimed(folder: str, index: int) -> bool:
+    try:
+        os.close(os.open(os.path.join(folder, f"claim{index}"), os.O_CREAT | os.O_EXCL))
+    except FileExistsError:
+        return False
+    return True
+
+
+def _work(folder: str) -> None:
+    """One process: for every job of the pool in ``folder``, as it comes, does the tasks no other process took first.
+    It ends when it is killed."""
+    from compas_acoustics.room.raytracing import _task
+
+    number = 0
+    while True:
+        job_folder = os.path.join(folder, f"job{number}")
+        while not os.path.isdir(job_folder):
+            time.sleep(0.01)
+        with open(os.path.join(job_folder, "job"), "rb") as file:
+            job = pickle.load(file)
+        if job["module"] != __file__:
+            raise RuntimeError(f"it would use another copy of compas_acoustics, {__file__}")
+        kept = {}
+        for i, task in enumerate(job["tasks"]):
+            if not _claimed(job_folder, i):
+                continue
+            result = _task(job, task, kept)
+            # written whole before it is seen
+            with open(os.path.join(job_folder, f"result{i}.part"), "wb") as file:
+                pickle.dump(result, file)
+            os.replace(os.path.join(job_folder, f"result{i}.part"), os.path.join(job_folder, f"result{i}"))
+        number += 1

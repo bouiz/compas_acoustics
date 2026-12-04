@@ -16,7 +16,6 @@ analysed and auralised alike:
 from __future__ import annotations
 
 import numbers
-import os
 import warnings
 from abc import ABC
 from abc import abstractmethod
@@ -40,31 +39,26 @@ def _seed(seed):
     raise ValueError(f"seed must be True, False or an int, not {seed!r}")
 
 
-def image_source_search_seconds(n_faces: int, order: int) -> float:
-    """The package's order-of-magnitude estimate of the image source search time in seconds, for warnings.
+def image_source_search_seconds(n_faces: int, order: int, n_receivers: int = 1) -> float:
+    """The package's order-of-magnitude estimate of the image source search time of one source in seconds, for
+    warnings.
 
-    It grows by a factor ``n_faces / 2.2`` per order; its constants were fitted to timed searches, and the times
-    depend on the machine.
+    The search tests every image against every receiver, so its time is in proportion to their number, and it
+    grows by a factor of about ``n_faces / 1.9`` per order. Its constants were fitted to timed searches; a room of
+    many faces may take several times longer from order 3 on, and the times depend on the machine.
     """
-    return 1e-6 * n_faces**3.4 * (n_faces / 2.2) ** (order - 4)
+    return 5e-9 * n_receivers * n_faces * (n_faces / 1.9) ** order
 
 
-def _search_processes(n_faces: int, order: int, n_sources: int) -> int:
-    """The processes that search the image sources beside the ray trace: one per source, with a core left to the
-    trace, and none unless the search is estimated to take 4 s (the package's choice; a process starts in about 1 s)."""
-    if n_sources * image_source_search_seconds(n_faces, order) < 4.0:
-        return 0
-    return min(n_sources, (os.cpu_count() or 1) - 1)
-
-
-def _warn_if_the_search_is_slow(geometry, order: int) -> None:
-    seconds = image_source_search_seconds(len(geometry.faces), order)
+def _warn_if_the_search_is_slow(geometry, order: int, n_receivers: int) -> None:
+    seconds = image_source_search_seconds(len(geometry.faces), order, n_receivers)
     if seconds > 30.0:
-        when = "minutes" if seconds > 120.0 else "tens of seconds"
+        when = "hours" if seconds > 3600.0 else "minutes" if seconds > 120.0 else "tens of seconds"
         warnings.warn(
-            f"The image source search over {len(geometry.faces)} faces up to order {order} may take {when} or more "
-            f"(it grows about {len(geometry.faces) / 2.2:.0f}x per order). Lower image_source_order (ray tracing "
-            "supplies the later reflections), or simplify the geometry (coplanar faces are merged already; curved surfaces need fewer faces).",
+            f"The image source search over {len(geometry.faces)} faces up to order {order} may take {when} or more per source "
+            f"(it grows about {len(geometry.faces) / 1.9:.0f}x per order, and with the number of receivers, here {n_receivers}). "
+            "Lower image_source_order (ray tracing supplies the later reflections), or simplify the geometry (coplanar faces "
+            "are merged already; curved surfaces need fewer faces).",
             UserWarning,
             stacklevel=3,
         )

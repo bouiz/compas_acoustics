@@ -13,6 +13,7 @@ from compas_acoustics.room.air import AirConditions
 from compas_acoustics.room.air import air_or_default
 from compas_acoustics.room.pra import points_to_array
 from compas_acoustics.room.pra import source_to_pra
+from compas_acoustics.room.processes import Pool
 from compas_acoustics.room.raytracing import DURATION_RT_FACTOR
 from compas_acoustics.room.raytracing import MAX_DURATION
 from compas_acoustics.room.raytracing import RayTracedRun
@@ -21,7 +22,6 @@ from compas_acoustics.room.raytracing import ray_traced_run
 
 from .base import SimulationContext
 from .base import SimulationMethod
-from .base import _search_processes
 from .base import _seed
 from .base import _warn_if_the_search_is_slow
 
@@ -155,7 +155,7 @@ class Mono(SimulationMethod):
         if not context.sources or not context.receivers:
             return {}, None
         fs = context.sampling_rate
-        _warn_if_the_search_is_slow(context.geometry, self.image_source_order)
+        _warn_if_the_search_is_slow(context.geometry, self.image_source_order, len(context.receivers))
         sources = [source_to_pra(source) for source in context.sources]
         mic_positions = points_to_array([receiver.position for receiver in context.receivers])
         from compas_acoustics.worker import jobs
@@ -168,30 +168,32 @@ class Mono(SimulationMethod):
         lengthen = self.duration is None if lengthen is None else lengthen
         duration = self.duration
         run = None
-        while True:
-            jobs.progress("simulating")
-            run = ray_traced_run(
-                context.geometry,
-                sources,
-                mic_positions,
-                fs,
-                max_order=self.image_source_order,
-                duration=duration,
-                n_rays=self.n_rays,
-                receiver_radius=self.receiver_radius,
-                energy_threshold=self.energy_thres,
-                air_absorption=self.air_absorption,
-                seed=self.seed,
-                air=self.air,
-                directions=directions,
-                searched=None if run is None else run.room,
-                search_processes=_search_processes(len(context.geometry.faces), self.image_source_order, len(sources)),
-            )
-            rirs = self._responses(context, run.responses, fs)
-            length, longest = self._length_and_rt(rirs, fs)
-            if not lengthen or length >= 2.0 / 3.0 * longest or (duration or 0.0) >= MAX_DURATION:
-                break
-            duration = min(DURATION_RT_FACTOR * longest, MAX_DURATION)
+        # the processes that trace the first run trace a longer one too, without starting again
+        with Pool() as pool:
+            while True:
+                jobs.progress("simulating")
+                run = ray_traced_run(
+                    context.geometry,
+                    sources,
+                    mic_positions,
+                    fs,
+                    max_order=self.image_source_order,
+                    duration=duration,
+                    n_rays=self.n_rays,
+                    receiver_radius=self.receiver_radius,
+                    energy_threshold=self.energy_thres,
+                    air_absorption=self.air_absorption,
+                    seed=self.seed,
+                    air=self.air,
+                    directions=directions,
+                    searched=None if run is None else run.room,
+                    pool=pool,
+                )
+                rirs = self._responses(context, run.responses, fs)
+                length, longest = self._length_and_rt(rirs, fs)
+                if not lengthen or length >= 2.0 / 3.0 * longest or (duration or 0.0) >= MAX_DURATION:
+                    break
+                duration = min(DURATION_RT_FACTOR * longest, MAX_DURATION)
         self._warn_if_cut_short(length, longest, lengthen)
         return rirs, run
 
