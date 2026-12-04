@@ -33,9 +33,11 @@ FS = 48000
 WALL = AcousticMaterial("wall", 0.2, 0.1)
 MICS = np.array([[5.5, 2.4, 1.2], [6.0, 2.8, 1.5]]).T
 DIRECTIONS = [np.eye(3), -np.eye(3)]
-# a process that says which it is, in a file written whole, and stays until it is killed
+# A process that says which it is, in a file of its own written whole, pid<i>, and stays until it is killed. One file
+# each: on Windows a file cannot be replaced while another process reads it.
 STAYS = (
-    "import os, sys, time; pid = os.path.join(sys.argv[1], '..', 'pid'); open(pid + sys.argv[2], 'w').write(str(os.getpid())); os.replace(pid + sys.argv[2], pid); time.sleep(60)"
+    "import os, sys, time; pid = os.path.join(sys.argv[1], '..', 'pid' + sys.argv[2]); "
+    "open(pid + '.part', 'w').write(str(os.getpid())); os.replace(pid + '.part', pid); time.sleep(60)"
 )
 
 
@@ -96,12 +98,13 @@ def gone(pid, seconds=5.0):
     return not process_is_alive(pid)
 
 
-def pid_in(file, seconds=10.0):
+def pids_in(folder, seconds=10.0):
+    """The processes of STAYS that said which they are in ``folder``, once one has."""
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        text = file.read_text() if file.exists() else ""
-        if text:
-            return int(text)
+        pids = [int(file.read_text()) for file in folder.glob("pid*") if not file.suffix]
+        if pids:
+            return pids
         time.sleep(0.02)
     pytest.fail("the process did not start")
 
@@ -259,10 +262,9 @@ def test_one_core_runs_it_all_itself(monkeypatch, in_processes):
 def test_a_cancelled_run_stops_its_processes_and_removes_their_files(monkeypatch, tmp_path, in_processes, order):
     monkeypatch.setattr(processes, "_WORK", STAYS)
     monkeypatch.setattr(processes.tempfile, "tempdir", str(tmp_path))
-    pids = []
 
     def cancel_once_started():
-        pids.append(pid_in(tmp_path / "pid"))
+        pids_in(tmp_path)
         jobs.cancel("trace")
 
     canceller = threading.Thread(target=cancel_once_started)
@@ -276,8 +278,9 @@ def test_a_cancelled_run_stops_its_processes_and_removes_their_files(monkeypatch
     finally:
         canceller.join()
         jobs.finish("trace")
-    assert gone(pids[0])
-    assert [p.name for p in tmp_path.iterdir()] == ["pid"]
+    assert all(gone(pid) for pid in pids_in(tmp_path))
+    # the processes' folder is removed: only the files STAYS wrote beside it are left
+    assert [p.name for p in tmp_path.iterdir() if not p.name.startswith("pid")] == []
 
 
 def test_the_processes_stop_when_the_process_that_started_them_dies(tmp_path):
@@ -293,14 +296,14 @@ def test_the_processes_stop_when_the_process_that_started_them_dies(tmp_path):
             processes._WORK = {STAYS!r}
             pool = processes.Pool()
             assert pool.work({{}}, [("part", 0, 0)]) is not None
-            while not (pathlib.Path(tempfile.tempdir) / "pid").exists():
+            while not [file for file in pathlib.Path(tempfile.tempdir).glob("pid*") if not file.suffix]:
                 time.sleep(0.02)
             os._exit(7)
             """
         )
     )
     assert subprocess.run([sys.executable, str(script)], timeout=60).returncode == 7
-    assert gone(pid_in(tmp_path / "temp" / "pid"))
+    assert all(gone(pid) for pid in pids_in(tmp_path / "temp"))
 
 
 def test_a_script_without_a_main_guard_runs_once(tmp_path):
