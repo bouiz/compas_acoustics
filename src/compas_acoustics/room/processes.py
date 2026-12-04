@@ -163,8 +163,10 @@ class _Work:
             if not waited:
                 return self._loaded()
             if supervisor.poll() is not None:
-                log = Path(top, "log").read_text(errors="replace").strip().splitlines()
-                self._pool._fail(log[-1] if log else f"exit code {supervisor.returncode}")
+                log = [line for line in Path(top, "log").read_text(errors="replace").splitlines() if line.strip()]
+                # the error's own line: a process killed as it failed too may leave half a traceback after it
+                errors = [line for line in log if not line[0].isspace() and not line.startswith("Traceback")]
+                self._pool._fail((errors or log or [f"exit code {supervisor.returncode}"])[-1])
                 return None
             time.sleep(0.02)
 
