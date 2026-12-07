@@ -7,10 +7,22 @@ Contributions are welcome and very much appreciated!
 We accept code contributions through pull requests.
 In short, this is how that works.
 
-1. Fork [the repository](https://github.com/gramaziokohler/compas_acoustics) and clone the fork.
-2. Create an environment and install the package in editable mode with its development dependencies, as
-   [Installation > Developer](https://gramaziokohler.github.io/compas_acoustics/latest/installation.html#developer)
-   describes.
+1. Fork [the repository](https://github.com/gramaziokohler/compas_acoustics) and clone the fork:
+
+   ```bash
+   git clone https://github.com/<yourgithub_username>/compas_acoustics.git
+   cd compas_acoustics
+   ```
+
+2. Create an environment, for example with conda, and install the package in editable mode with its development and
+   documentation dependencies:
+
+   ```bash
+   conda create -n acoustics python=3.12
+   conda activate acoustics
+   pip install -e ".[dev,docs]"
+   ```
+
 3. Make sure all tests pass:
 
    ```bash

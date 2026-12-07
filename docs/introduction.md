@@ -23,7 +23,7 @@ COMPAS Acoustics can be used in Python and in Rhino, inside Grasshopper.
 
 <div class="grid cards" markdown>
 
--   **[Use it in Python](installation.md#install-in-python)**
+-   **[Use it in Python](installation.md#user)**
 
 -   **[Use it in Grasshopper](installation.md#install-in-grasshopper)**
 
