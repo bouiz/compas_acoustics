@@ -26,13 +26,7 @@ pip install compas_acoustics
 Rhino. Then place the **Worker** component (Util panel) in Grasshopper and press **Install**: it creates the
 worker, the Python 3.12 environment the components compute in.
 
-For development:
-
-```bash
-git clone https://github.com/gramaziokohler/compas_acoustics.git
-cd compas_acoustics
-pip install -e ".[dev]"
-```
+For development, [CONTRIBUTING.md](CONTRIBUTING.md) describes the setup and the workflow.
 
 ## Getting started
 

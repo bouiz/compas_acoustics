@@ -1,6 +1,6 @@
 # Installation
 
-## User
+## Install in Python
 
 Create an environment, for example with conda:
 
