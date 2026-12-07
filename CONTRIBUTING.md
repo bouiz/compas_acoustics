@@ -59,8 +59,8 @@ matches its component. To retake them, install the current plugin in Rhino 8, op
 
 The examples are written by hand: each is one folder in `docs/python/examples/` or `docs/grasshopper/examples/`
 with its script or definition, its images and its page. The steps are in
-[Contributing to the documentation](https://gramaziokohler.github.io/compas_acoustics/latest/contributing/docs.html)
-(`docs/contributing/docs.md`).
+[Contributing to the documentation](https://gramaziokohler.github.io/compas_acoustics/latest/developer_guide/docs.html)
+(`docs/developer_guide/docs.md`).
 
 ## Bug reports
 

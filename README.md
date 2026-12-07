@@ -9,7 +9,7 @@ compas_acoustics simulates, analyses and auralises the acoustics of rooms modell
 - **Simulation methods**: `Mono` (image sources and ray tracing, with pyroomacoustics), `Binaural` and `Ambisonics` (a hybrid of image sources, edge diffraction and a directional feedback delay network), all through `scene.simulate`.
 - **Analysis**: reverberation times, clarity and definition, direct-to-reverberant ratio, lateral fraction, stage support, strength and STI from an impulse response (`Analyser`).
 - **Auralisation**: convolve mono, binaural or ambisonic responses with anechoic recordings (`Auraliser`), and play them (`AudioPlayer`).
-- **Materials library**: 95 absorbing and scattering materials in categories, searchable from Python and Grasshopper.
+- **Materials library**: absorbing and scattering materials in categories, searchable from Python and Grasshopper.
 - **Grasshopper plugin**: components for Rhino 8 on Windows and macOS that run every computation in a Python worker.
 
 ## Installation
@@ -78,10 +78,9 @@ python tools/import_backend_materials.py
 
 ## Documentation
 
-For further "getting started" instructions, a tutorial, examples, and an API reference,
-please check out the online documentation here: [compas_acoustics docs](https://gramaziokohler.github.io/compas_acoustics):
-concepts, installation, a Python and a Grasshopper track with examples, a reference of every Grasshopper component, and
-the API reference.
+The [online documentation](https://gramaziokohler.github.io/compas_acoustics) has the installation guide, step-by-step
+Python examples, Grasshopper examples, a reference of every Grasshopper component, troubleshooting, and the API
+reference.
 
 ## License
 

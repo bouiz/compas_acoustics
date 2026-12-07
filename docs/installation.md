@@ -4,7 +4,7 @@
 
 ### User
 
-Create a environment, for example with conda:
+Create an environment, for example with conda:
 
 ```bash
 conda create -n acoustics python=3.12

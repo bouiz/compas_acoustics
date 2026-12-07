@@ -21,8 +21,8 @@ room = ca.AcousticObjectsLibrary.shoebox_room(length=5, width=4, height=3, mater
 scene.add_acoustic_objects(room)
 
 # Trace the rays of every source into a spotlight cone
-cone_axis = Vector(-1, -1, 0)
-rays = ca.RayField.from_scene(scene, n_rays=500, max_reflection_order=6, direction=cone_axis, angle=25)
+cone_axis = Vector(-0.2, -1, 0)
+rays = ca.RayField.from_scene(scene, n_rays=100, max_reflection_order=3, direction=cone_axis, angle=25)
 print(f"Traced {len(rays)} rays into the 25 degree cone.")
 
 # Keep only the rays of the first source

@@ -5,7 +5,7 @@ T30 of the Python shoebox example (docs/python/examples/simple_simulation_shoebo
 wire. It captures what is missing or out of date, as docs/_images/fingerprints.json tells, and records the
 fingerprints. Set ALL = True to capture everything. Your open Grasshopper document is restored at the end.
 
-The example images are made by hand; see docs/contributing/docs.md.
+The example images are made by hand; see docs/developer_guide/docs.md.
 """
 
 import os

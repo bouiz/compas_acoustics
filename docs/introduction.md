@@ -19,7 +19,7 @@ COMPAS Acoustics is part of the [COMPAS](https://compas.dev/index.html) ecosyste
 
 ## How to use
 
-COMPAS Acoustic can be used in Python and in Rhino, inside Grasshopper.
+COMPAS Acoustics can be used in Python and in Rhino, inside Grasshopper.
 
 <div class="grid cards" markdown>
 
