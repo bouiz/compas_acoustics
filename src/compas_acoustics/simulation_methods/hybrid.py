@@ -24,6 +24,8 @@ import numpy as np
 
 from compas_acoustics.hybrid.ambisonics import default_num_delays
 from compas_acoustics.hybrid.ambisonics import render_ambisonics
+from compas_acoustics.hybrid.bands import BANDS
+from compas_acoustics.hybrid.bands import N_BANDS
 from compas_acoustics.hybrid.binaural import DEFAULT_HRTF
 from compas_acoustics.hybrid.binaural import HrtfSet
 from compas_acoustics.hybrid.binaural import render_binaural
@@ -41,6 +43,7 @@ from compas_acoustics.ir import ImpulseResponse
 from compas_acoustics.receiver import Receiver
 from compas_acoustics.room.air import AirConditions
 from compas_acoustics.room.air import air_or_default
+from compas_acoustics.room.diffuse import eyring_absorption
 from compas_acoustics.room.diffuse import predicted_rt
 from compas_acoustics.room.pra import directivity_to_pra
 from compas_acoustics.room.pra import points_to_array
@@ -65,7 +68,7 @@ __all__ = ["Binaural", "Ambisonics", "TAILS"]
 _HRTF_LOCK = threading.Lock()
 
 #: Where the decay target of the late field comes from.
-TAILS = ("reference", "ray_tracing", "eyring", "sabine")
+TAILS = ("reference", "ray_tracing", "eyring", "sabine", "target")
 
 
 @dataclass(frozen=True)
@@ -104,6 +107,7 @@ class _HybridMethod(SimulationMethod):
         self,
         reference=None,
         tail=None,
+        target_rt=None,
         image_source_order=3,
         n_slopes=1,
         decay_db=30.0,
@@ -124,15 +128,23 @@ class _HybridMethod(SimulationMethod):
             raise ValueError("reference must be a method name, a dict of impulse responses or a Mono method")
         if tail == "reference" and reference is None:
             raise ValueError("tail='reference' needs a reference")
-        if tail in ("ray_tracing", "eyring", "sabine") and reference is not None:
+        if tail == "target" and target_rt is None:
+            raise ValueError("tail='target' needs target_rt, a reverberation time in s for every octave band or one per band")
+        if target_rt is not None and tail is None:
+            if reference is not None:
+                raise ValueError("reference and target_rt both give the decay; pass one of them, or the tail of one")
+            tail = "target"
+        if tail != "target" and target_rt is not None:
+            raise ValueError(f"target_rt is the decay of tail='target'; tail={tail!r} takes none")
+        if tail in ("ray_tracing", "eyring", "sabine", "target") and reference is not None:
             raise ValueError(f"tail={tail!r} takes no reference; pass tail='reference' or leave tail out to use it")
         if late_envelope is not None and late_envelope is not False and late_envelope not in ("directional", "omni"):
             raise ValueError(f"late_envelope must be 'directional', 'omni' or False, not {late_envelope!r}")
-        if tail in ("eyring", "sabine"):
+        if tail in ("eyring", "sabine", "target"):
             if n_slopes != 1:
-                raise ValueError(f"an {tail} tail has one decay slope; n_slopes must be 1, not {n_slopes!r}")
+                raise ValueError(f"tail={tail!r} has one decay slope; n_slopes must be 1, not {n_slopes!r}")
             if late_envelope:
-                raise ValueError(f"late_envelope follows a reference; an {tail} tail has none")
+                raise ValueError(f"late_envelope follows a reference; tail={tail!r} has none")
         model = {False: None, True: "udfa", "udfa": "udfa", "btms": "btms"}.get(diffraction, "invalid")
         if model == "invalid":
             raise ValueError(f"diffraction must be False, True, 'udfa' or 'btms', not {diffraction!r}")
@@ -143,15 +155,23 @@ class _HybridMethod(SimulationMethod):
 
         self.reference = reference
         self.tail = tail if tail is not None else ("reference" if reference is not None else "ray_tracing")
+        if target_rt is not None:
+            values = np.asarray(target_rt, dtype=float)
+            if values.ndim > 1 or values.size not in (1, N_BANDS):
+                raise ValueError(f"target_rt must be one value or {N_BANDS}, one per octave band {BANDS.tolist()} Hz, not {values.size}")
+            if not np.all(np.isfinite(values) & (values > 0.0)):
+                raise ValueError(f"target_rt must be positive and finite in every band, not {values.tolist()}")
+            target_rt = np.broadcast_to(values, (N_BANDS,)).copy()
+        self.target_rt = target_rt
         self.image_source_order = int(image_source_order)
         self.n_slopes = n_slopes
         self.decay_db = decay_db
         self.duration = duration
         self.directional_absorption = directional_absorption
         if late_envelope is None:
-            late_envelope = False if self.tail in ("eyring", "sabine") else "omni"
+            late_envelope = False if self.tail in ("eyring", "sabine", "target") else "omni"
         self.late_envelope = late_envelope
-        if n_rays is not None and (self.tail in ("eyring", "sabine") or (self.tail == "reference" and late_envelope != "directional")):
+        if n_rays is not None and (self.tail in ("eyring", "sabine", "target") or (self.tail == "reference" and late_envelope != "directional")):
             raise ValueError(
                 "n_rays sets the rays the method traces itself, the reference of a ray_tracing tail or the directional "
                 f"histograms of a given reference; with tail={self.tail!r} and late_envelope={late_envelope!r} it traces none"
@@ -194,6 +214,7 @@ class _HybridMethod(SimulationMethod):
         references, air_absorption, air, description, run = self._references(context, geometry, grid, directions)
         self.reference_rirs = references
 
+        geometry = self._target_geometry(geometry, air_absorption, air)
         jobs.progress("image sources")
         room, damping, scattered = self._searched_room(geometry, context, air, run)
         speed_of_sound = float(room.c)
@@ -219,10 +240,22 @@ class _HybridMethod(SimulationMethod):
             "seed": self.seed,
             "scene": getattr(context.scene, "name", None),
         }
+        if self.tail == "target":
+            generation["target_rt"] = self.target_rt.tolist()
         histograms, generation["histogram_rays"] = self._histograms(context, geometry, room, run, grid, directions, air_absorption, air)
 
         inputs = self._pair_inputs(context, geometry, room, rotations, references, damping, scattered, histograms, air_absorption, air)
         return self._rendered(inputs, rng, generation, context.sampling_rate)
+
+    def _target_geometry(self, geometry, air_absorption, air):
+        """For ``tail="target"``, ``geometry`` with the absorption whose Eyring time is ``target_rt`` in the method's
+        air on every surface, scattering kept; else ``geometry``."""
+        if self.tail != "target":
+            return geometry
+        # to_pra sets the air's speed of sound, and the pairs take the room's
+        alpha = eyring_absorption(geometry, self.target_rt, air_absorption=air_absorption, air=air)
+        materials = {name: replace(material, absorption=alpha) for name, material in geometry.materials.items()}
+        return replace(geometry, materials=materials)
 
     @staticmethod
     def _check(context: SimulationContext) -> None:
@@ -326,6 +359,8 @@ class _HybridMethod(SimulationMethod):
                         )
                     target = RoomTarget.from_rir(reference, fs, n_slopes=self.n_slopes, decay_db=self.decay_db)
                     self._check_reference_length(reference.size / fs, target, eyring_rt, key)
+                elif self.tail == "target":
+                    target = RoomTarget.from_rt(pair, self.target_rt)
                 else:
                     target = RoomTarget.from_room(pair, model=self.tail)
                 iss = image_sources(
@@ -421,7 +456,7 @@ class _HybridMethod(SimulationMethod):
         histogram's ray count. ``directions`` (per receiver, room coordinates) make that
         trace return the histograms.
         """
-        if self.tail in ("eyring", "sabine"):
+        if self.tail in ("eyring", "sabine", "target"):
             absorption = True if self.air_absorption is None else bool(self.air_absorption)
             return None, absorption, air_or_default(self.air), None, None
 
@@ -504,16 +539,21 @@ def _pair_threads(pairs: int, samples: int, num_delays: int) -> int:
 
 
 _ENGINE_PARAMETERS = """
-    tail : {None, "reference", "ray_tracing", "eyring", "sabine"}
+    tail : {None, "reference", "ray_tracing", "eyring", "sabine", "target"}
         Where the decay target comes from: fitted to ``reference``; fitted to the method's own
         ``Mono(ray_tracing=True)`` run at its ``image_source_order``, ``seed`` and air, kept in :attr:`reference_rirs`;
-        or predicted from volume, area and mean absorption (warns where the room is not diffuse). None:
-        ``"reference"`` with a reference, else ``"ray_tracing"``.
+        predicted from volume, area and mean absorption (warns where the room is not diffuse); or given,
+        ``target_rt``. None: ``"reference"`` with a reference, ``"target"`` with ``target_rt``, else ``"ray_tracing"``.
+    target_rt : float or sequence of 8 floats, optional
+        The reverberation time in s of ``tail="target"``, one for every octave band or one per band from 63 Hz to
+        8 kHz. Every surface of the early field takes the absorption that gives it by Eyring in the method's air
+        (:func:`~compas_acoustics.room.diffuse.eyring_absorption`; one coefficient for all surfaces is the package's
+        choice), which raises where no coefficient does; scattering stays the model's.
     image_source_order : int, default=3
         The last order of the early field; its images drive the network.
     n_slopes : int, default=1
         Decay slopes fitted to the reference; 0 lets DecayFitNet (Goetz et al. 2022) decide (needs ``multislope``).
-        An Eyring or Sabine tail has one.
+        An Eyring, Sabine or target tail has one.
     decay_db : float, default=30.0
         Single-slope fit range from -5 dB: 30 is T30, 20 is T20.
     duration : float, optional
@@ -537,8 +577,8 @@ _ENGINE_PARAMETERS = """
         package's choice), at least 20000, or is ``n_rays``. A ray-tracing tail traces its reference with that number
         in both modes, so both follow one reference.
         ``False``: the network's own decay to the target, no shaping.
-        Default ``"omni"`` with a reference or a ray-tracing tail (the package's choice); with an Eyring or Sabine
-        tail the default is ``False`` and the other two raise.
+        Default ``"omni"`` with a reference or a ray-tracing tail (the package's choice); with an Eyring, Sabine or
+        target tail the default is ``False`` and the other two raise.
     diffraction : {False, True, "udfa", "btms"}, default=False
         Edge diffraction around obstacles and at room edges wider than 180 deg: ``True`` or ``"udfa"`` (Kirsch and
         Ewert 2023), or ``"btms"``, the BTMS model (Svensson et al. 1999), far slower.
@@ -600,6 +640,10 @@ class Binaural(_HybridMethod):
     >>> ir.n_channels, ir.generation["hrtf"]  # doctest: +SKIP
     (2, 'KU100_HRIR_L2702.sofa')
 
+    A given reverberation time, here 1.2 s in every octave band, sets the decay and the absorption of the early field.
+
+    >>> ir = next(iter(scene.simulate(ca.Binaural(tail="target", target_rt=1.2)).values()))  # doctest: +SKIP
+
     With a ray-traced reference the decay is fitted to a response you already have.
 
     >>> reference = scene.simulate(ca.Mono(ray_tracing=True))  # doctest: +SKIP
@@ -616,6 +660,7 @@ class Binaural(_HybridMethod):
         hrtf=None,
         *,
         tail=None,
+        target_rt=None,
         image_source_order=3,
         n_slopes=1,
         decay_db=30.0,
@@ -636,6 +681,7 @@ class Binaural(_HybridMethod):
         super().__init__(
             reference=reference,
             tail=tail,
+            target_rt=target_rt,
             image_source_order=image_source_order,
             n_slopes=n_slopes,
             decay_db=decay_db,
@@ -695,6 +741,8 @@ class Ambisonics(_HybridMethod):
     >>> ir = next(iter(scene.simulate(ca.Ambisonics(tail="eyring", sh_order=2)).values()))  # doctest: +SKIP
     >>> ir.n_channels, ir.ambisonic_order  # doctest: +SKIP
     (9, 2)
+    >>> method = ca.Ambisonics(tail="target", target_rt=[1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.6])  # doctest: +SKIP
+    >>> ir = next(iter(scene.simulate(method).values()))  # doctest: +SKIP
     """
 
     name = "ambisonics"
@@ -707,6 +755,7 @@ class Ambisonics(_HybridMethod):
         normalization="SN3D",
         *,
         tail=None,
+        target_rt=None,
         image_source_order=3,
         n_slopes=1,
         decay_db=30.0,
@@ -728,6 +777,7 @@ class Ambisonics(_HybridMethod):
         super().__init__(
             reference=reference,
             tail=tail,
+            target_rt=target_rt,
             image_source_order=image_source_order,
             n_slopes=n_slopes,
             decay_db=decay_db,

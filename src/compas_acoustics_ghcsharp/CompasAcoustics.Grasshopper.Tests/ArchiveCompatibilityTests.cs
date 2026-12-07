@@ -313,6 +313,48 @@ namespace CompasAcoustics.Grasshopper.Tests
         };
 
         [Theory]
+        [InlineData("CA_Simulate_Binaural", false)]
+        [InlineData("CA_Simulate_Binaural", true)]
+        [InlineData("CA_Simulate_Ambisonics", false)]
+        [InlineData("CA_Simulate_Ambisonics", true)]
+        public void ASimulationSavedBeforeTargetRt_ReadsTheLaterInputsInPlace_AndHasTargetRt(string key, bool hidden)
+        {
+            var old = (ComponentBase)Simulation(key);
+            old.Params.UnregisterInputParameter(old.Params.Input.Single(p => p.Name == "target_rt"));
+            ControlState.Assign(old.Params.Input.Single(p => p.Name == "n_rays"), new[] { "200" });
+            ControlState.Assign(old.Params.Input.Single(p => p.Name == "seed"), new[] { "7" });
+            var layout = (ComponentBase)Simulation(key);
+            if (hidden)
+            {
+                old.ShowControlPorts(false);
+                layout.ShowControlPorts(false);
+            }
+            var fresh = Simulation(key);
+            var (archive, read) = SaveThenRead(old, fresh);
+            Assert.True(read);
+            Assert.Empty(Errors(archive));
+            Assert.Equal(layout.Params.Input.Select(p => p.Name), fresh.Params.Input.Select(p => p.Name));
+            Assert.Equal(new[] { "200" }, ControlState.PersistentAll(fresh.Params.Input.Single(p => p.Name == "n_rays")));
+            Assert.Equal(new[] { "7" }, ControlState.PersistentAll(fresh.Params.Input.Single(p => p.Name == "seed")));
+            Assert.Empty(ControlState.PersistentAll(fresh.Params.Input.Single(p => p.Name == "target_rt")));
+        }
+
+        [Fact]
+        public void ASimulationSavedWithTargetRt_KeepsItsValues()
+        {
+            var old = new SimulateAmbisonicsComponent();
+            ControlState.Assign(old.Params.Input.Single(p => p.Name == "target_rt"), new[] { "1.2", "0.9" });
+            ControlState.Assign(old.Params.Input.Single(p => p.Name == "seed"), new[] { "7" });
+            var fresh = new SimulateAmbisonicsComponent();
+            var (archive, read) = SaveThenRead(old, fresh);
+            Assert.True(read);
+            Assert.Empty(Errors(archive));
+            Assert.Equal(old.Params.Input.Select(p => p.Name), fresh.Params.Input.Select(p => p.Name));
+            Assert.Equal(new[] { "1.2", "0.9" }, ControlState.PersistentAll(fresh.Params.Input.Single(p => p.Name == "target_rt")));
+            Assert.Equal(new[] { "7" }, ControlState.PersistentAll(fresh.Params.Input.Single(p => p.Name == "seed")));
+        }
+
+        [Theory]
         [MemberData(nameof(IrGraphOutputs))]
         public void ASimulationSavedWithItsIrGraphOutput_ReadsItAsIrs(string key, string output)
         {
