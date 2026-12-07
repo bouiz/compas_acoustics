@@ -211,22 +211,31 @@ def test_a_source_outside_the_room_warns_and_prints_nothing(capsys):
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("seconds, message", [(30.0, None), (30.1, "tens of seconds"), (120.0, "tens of seconds"), (120.1, "minutes")])
-def test_the_search_warns_above_30_seconds_and_names_minutes_above_120(monkeypatch, seconds, message):
+@pytest.mark.parametrize("seconds, message", [(30.0, None), (30.1, "tens of seconds"), (120.0, "tens of seconds"), (120.1, "minutes"), (3600.0, "minutes"), (3600.1, "hours")])
+def test_the_search_warns_above_30_seconds_and_names_minutes_and_hours(monkeypatch, seconds, message):
     from types import SimpleNamespace
 
     from compas_acoustics.simulation_methods import base
 
-    monkeypatch.setattr(base, "image_source_search_seconds", lambda n_faces, order: seconds)
-    geometry = SimpleNamespace(faces=range(22))
+    monkeypatch.setattr(base, "image_source_search_seconds", lambda n_faces, order, n_receivers: seconds)
+    geometry = SimpleNamespace(faces=range(19))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        base._warn_if_the_search_is_slow(geometry, 6)
+        base._warn_if_the_search_is_slow(geometry, 6, 4)
     if message is None:
         assert caught == []
     else:
         (warning,) = caught
-        assert f"may take {message} or more" in str(warning.message) and "about 10x per order" in str(warning.message)
+        assert f"may take {message} or more" in str(warning.message)
+        assert "about 10x per order, and with the number of receivers, here 4" in str(warning.message)
+
+
+def test_the_search_estimate_grows_with_the_faces_the_order_and_the_receivers():
+    from compas_acoustics.simulation_methods.base import image_source_search_seconds as seconds
+
+    assert seconds(190, 3, 4) == pytest.approx(4 * seconds(190, 3))
+    assert seconds(190, 3) == pytest.approx(100 * seconds(190, 2))
+    assert seconds(380, 2) == pytest.approx(8 * seconds(190, 2))
 
 
 def test_a_slow_image_source_search_warns_before_it_starts(monkeypatch):
@@ -241,8 +250,8 @@ def test_a_slow_image_source_search_warns_before_it_starts(monkeypatch):
     for i in range(3):
         scene.add_acoustic_object(AcousticObject(Mesh.from_shape(Box(0.8, 0.8, 1.0, Frame([2.0 + 1.5 * i, 4.0, 0.5]))), WALL, name=f"box{i}", role="obstacle"))
     monkeypatch.setattr("compas_acoustics.simulation_methods.pra.image_source_rirs", lambda *a, **k: pytest.fail("searched"))
-    with pytest.warns(UserWarning, match="image source search over 42 faces"), pytest.raises(pytest.fail.Exception):
-        scene.simulate(Method(image_source_order=6, ray_tracing=False))
+    with pytest.warns(UserWarning, match="image source search over 42 faces up to order 7 may take minutes"), pytest.raises(pytest.fail.Exception):
+        scene.simulate(Method(image_source_order=7, ray_tracing=False))
 
 
 def test_ray_tracing_runs_in_the_medium():

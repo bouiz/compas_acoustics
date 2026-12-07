@@ -12,12 +12,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * The docs workflow can be run by hand (`workflow_dispatch`) with a released version, such as `0.2.0`: it builds the documentation from main and deploys it as that version and as latest, for documentation fixes between releases.
 * Added `compas_acoustics.auraliser.integrated_loudness`, the gated integrated loudness of a mono signal (ITU-R BS.1770-4, Annex 1).
 * Added a colour bar to Visualise Energy Map, drawn in the Rhino viewport with the map: in the map's plane, centred along the right edge of the smallest rectangle around it, 4 m long on every map (one box where all levels are equal), in the map's colours, with the two ends to 0.1 dB (finer on a scale under about 0.5 dB) and round steps between, titled dB(A) or with the band. An end that levels go past (of a given `range`, or points that no energy reaches) reads `<=` or `>=`, and a grey box stands for the faces outside the room. Its text is turned when seen from behind, and the Preview button shows or hides it with the map. A `range` whose ends are equal or not finite is not used, with a warning.
+* Added Grasshopper examples of Visualise Billiard, Visualise Rays, Visualise Reflections, Visualise Energy Map and auralisation.
+* Added the documentation pages Citing and Developer Guide (the docs and the worker); images open full size (`mkdocs-glightbox`, in `requirements-docs.txt`).
 
 ### Changed
 
-* The shoebox example (`simple_simulation_shoebox.ghx` and `.py`) has one source and one receiver facing each other instead of two of each facing +x; its walkthrough and images follow.
+* The shoebox example (`simple_simulation_shoebox.ghx` and `.py`) has one source and one receiver facing each other instead of two of each facing +x; its pages and images follow.
 
-* `capture_grasshopper.py` opens the examples in a new empty Rhino document, copies the shoebox example's viewport to the home page image, and captures Plot 2D with a T30 chart instead of empty.
+* `capture_grasshopper.py` captures the component screenshots only, Plot 2D with the T30 of the Python shoebox example instead of empty; the example images are made by hand.
+
+* The examples moved from `examples/` into the documentation, one folder per example with its script or definition, its images and its page (`docs/python/examples/<name>/`, `docs/grasshopper/examples/<name>/`); `examples/` keeps a README that points there. The documentation has a new introduction, one installation page, and a short Getting started that points to the examples and components.
+
+* The descriptions of every Grasshopper component and of its ports are shorter; the details they left out are in the components' notes. Acoustic Object's geometry is a mesh.
+
+* The Visualise Billiard, Visualise Rays, Visualise Reflections and Visualise Energy Map examples take `acoustical_plaster_25mm` from the library in place of the removed `acoustic_plaster`: the same absorption up to 4 kHz (0.68 in place of 0.8 at 8 kHz) and no scattering coefficients, so the default 0.05 in place of 0.2.
+
+* `RayField.display_in_viewer` draws the sources and receivers larger.
 
 * `Auraliser`, and so Auralise, brings every anechoic sound to the same integrated loudness (-23 LKFS) before its convolution: the level differences between sources come from the simulation and not from the recordings. The level of an auralisation with level `none` changes accordingly. A sound too short (under 400 ms) or too quiet for a loudness keeps its level, with a warning.
 
@@ -35,9 +45,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Changed `Mono`, and with it the own reference of `Binaural` and `Ambisonics`, to search the image sources once when a default duration lengthens to the room's T30: the longer run takes the search of the one before (`ray_traced_run(searched=)`). The responses are bit-identical.
 
-* Changed `Mono` with ray tracing, and with it the own reference of `Binaural` and `Ambisonics`, to run a long image source search (estimated at 4 s or more for all sources) beside the ray trace, in up to one process per source with a core left to the trace (`compas_acoustics.room.search`, `ray_traced_run(search_processes=)`). The responses are bit-identical. The processes do not run the caller's script, so it needs no main guard, and they stop with the run, its cancellation, or the process that started them; where they cannot start, or fail (with a warning), the search runs in the process itself.
+* Changed the ray trace of `Mono`, and with it of `Binaural`, `Ambisonics` and the energy map, to trace every source's rays in 8 interleaved parts (`compas_acoustics.room.raytracing.PARTS`), each from a tracer seed of its own drawn from the run's seed, the source and the part: a seed still gives the same responses on every machine, but another random realization than before, so seeded results change. The parts and the image source searches, one per source, are a list of tasks: the first part is traced in the process itself, and with a trace that short the first source searched; where what is left would take more than 10 s there, processes of their own take it, up to one fewer than the cores and as many as fit in half the machine's memory at about 200 MB each (`compas_acoustics.room.processes.Pool`), while the process itself searches the sources not yet taken. The processes stay for a run lengthened to the room's T30 (`ray_traced_run(pool=)`). The responses are bit-identical wherever a part is traced or a source searched. The processes do not run the caller's script, so it needs no main guard, and they stop with the simulation, its cancellation (which now stops a trace in processes too), or the process that started them; where they cannot start (one core, or a program that embeds Python), or fail (with a warning), the run does it all itself.
+* Changed Cancel to stop a simulation sooner: a run that waits for another simulation's image source search and ray trace stops at once (`compas_acoustics.room.geometry.pra_state`), where it waited for that simulation to end, and a run that traces or searches in its own process starts no further part of the trace and no further source's search, where it finished the trace.
+
+* Changed the estimate of the image source search time and its warning: `simulation_methods.image_source_search_seconds(n_faces, order, n_receivers=1)` is per source, in proportion to the receivers, and grows by about `n_faces / 1.9` per order (it was `n_faces / 2.2`, for one receiver, and several times too low for rooms of many faces); the warning says so and names hours above one hour.
 
 ### Fixed
+
+* Fixed a second `RayField.display_in_viewer` in one process showing the objects of the first as well (compas_viewer's `Viewer` is one per process): each display starts from an empty scene.
 
 * Fixed simulations that overlap in one process, as two Simulate components running at once do in the worker, changing each other's results: pyroomacoustics seeds and draws process-wide, so a seeded `Mono`, `Binaural` or `Ambisonics` gave another random realization on each overlap, and at times a run failed on the octave bands of a room built meanwhile. One thread at a time now holds that state (`compas_acoustics.room.geometry.PRA_STATE`), from a run's seed to its last draw. A run that is cancelled while it waits to trace does not start its trace.
 
@@ -45,6 +60,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Removed the Install Worker component: press Install on the Worker component.
 * Removed the Regularized Fitness component and `compas_acoustics.regularized_fitness`.
+* Removed six materials from the bundled library, 89 remain: `acoustic_plaster`, `brickwall`, `carpet`, `concrete`, `wall_absorber_50mm` and `wood_1.6cm`. A Material Library that chose one of them fails until another is chosen, such as `acoustical_plaster_25mm`.
+* Removed the generated example pages: the `docs-images` task, `docs/_tools/run_example.py`, the saved outputs and the walkthrough pages; the example pages are written by hand.
 
 
 ## [0.2.0] 2026-11-27

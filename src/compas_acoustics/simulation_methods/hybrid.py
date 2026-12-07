@@ -45,6 +45,7 @@ from compas_acoustics.room.diffuse import predicted_rt
 from compas_acoustics.room.pra import directivity_to_pra
 from compas_acoustics.room.pra import points_to_array
 from compas_acoustics.room.pra import source_to_pra
+from compas_acoustics.room.processes import _physical_memory
 from compas_acoustics.room.raytracing import DURATION_RT_FACTOR
 from compas_acoustics.room.raytracing import MIN_RAYS
 from compas_acoustics.room.raytracing import DirectionalHistogram
@@ -178,7 +179,7 @@ class _HybridMethod(SimulationMethod):
         if not context.sources or not context.receivers:
             return {}
 
-        _warn_if_the_search_is_slow(geometry, self.image_source_order)
+        _warn_if_the_search_is_slow(geometry, self.image_source_order, len(context.receivers))
         from compas_acoustics.worker import jobs
 
         # With a late envelope the method's own reference is traced with the histogram's ray count in both modes;
@@ -500,23 +501,6 @@ def _pair_threads(pairs: int, samples: int, num_delays: int) -> int:
     """
     peak = 17 * samples * num_delays * 8
     return max(1, min(pairs, os.cpu_count() or 1, int(_physical_memory() // 2 // peak)))
-
-
-def _physical_memory() -> int:
-    """The machine's memory in bytes."""
-    if os.name != "nt":
-        return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-    import ctypes
-
-    # MEMORYSTATUSEX of the Windows API
-    class Status(ctypes.Structure):
-        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
-            (name, ctypes.c_ulonglong) for name in ("total", "available", "total_page", "available_page", "total_virtual", "available_virtual", "extended")
-        ]
-
-    status = Status(length=ctypes.sizeof(Status))
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
-    return status.total
 
 
 _ENGINE_PARAMETERS = """

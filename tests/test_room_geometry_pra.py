@@ -12,6 +12,8 @@ from compas_acoustics import Scene
 from compas_acoustics.room.geometry import RoomGeometry
 
 WALL = AcousticMaterial("wall", 0.2, 0.1)
+# Without scattering the tracer draws nothing: the package's rays, traced in parts, sum to the room's own to rounding
+SPECULAR = AcousticMaterial("wall", 0.2, 0.0)
 
 
 def geometry(materials=WALL, extra=()):
@@ -22,9 +24,9 @@ def geometry(materials=WALL, extra=()):
     return RoomGeometry.from_scene(scene)
 
 
-def panel():
+def panel(material=WALL):
     mesh = Mesh.from_vertices_and_faces([[3, 1, 0.5], [3, 1, 2.5], [3, 3, 2.5], [3, 3, 0.5]], [[0, 1, 2, 3]])
-    return AcousticObject(mesh, WALL, name="panel", role="obstacle")
+    return AcousticObject(mesh, material, name="panel", role="obstacle")
 
 
 def test_a_room_being_built_keeps_its_octave_grid_while_another_is_built():
@@ -293,32 +295,38 @@ def rooms_own(g, render, sources, mics, order):
     return [[np.asarray(rir, dtype=float)[latency:] / (4.0 * np.pi) for rir in row] for row in room.rir], orders
 
 
-def assert_as_the_rooms_own(ours, own):
+def assert_as_the_rooms_own(ours, own, render="images"):
+    """Bit for bit for the image sources; for the rays, traced in parts and summed, to float32 rounding."""
     for ours_row, own_row in zip(ours, own):
         for mine, expected in zip(ours_row, own_row):
-            np.testing.assert_array_equal(mine, np.pad(expected, (0, max(0, mine.size - expected.size)))[: mine.size])
+            expected = np.pad(expected, (0, max(0, mine.size - expected.size)))[: mine.size]
+            if render == "images":
+                np.testing.assert_array_equal(mine, expected)
+            else:
+                np.testing.assert_allclose(mine, expected, rtol=0, atol=1e-6 * np.abs(expected).max())
 
 
 @pytest.mark.parametrize("render", ["images", "rays"])
 def test_visible_pairs_match_the_rooms_own_responses(render):
-    g = geometry()
+    g = geometry(WALL if render == "images" else SPECULAR)
     sources = [pra.SoundSource([1.5, 2.0, 1.5]), pra.SoundSource([2.5, 1.0, 1.2])]
     mics = np.array([[5.0, 3.0, 1.5], [4.0, 4.0, 1.0]]).T
     own, _ = rooms_own(g, render, sources, mics, 0)
-    assert_as_the_rooms_own(responses_of(g, render, sources, mics, 0), own)
+    assert_as_the_rooms_own(responses_of(g, render, sources, mics, 0), own, render)
 
 
 @pytest.mark.parametrize("order", [1, 3])
 @pytest.mark.parametrize("render", ["images", "rays"])
 def test_a_blocked_direct_sound_keeps_the_visible_reflections(render, order):
     """Behind the panel the direct sound is blocked and reflections arrive, rendered as the room renders them."""
-    g = geometry(extra=(panel(),))
+    material = WALL if render == "images" else SPECULAR
+    g = geometry(material, (panel(material),))
     sources = [pra.SoundSource(SOURCE)]
     mics = np.array([BEHIND_PANEL, IN_VIEW], dtype=float).T
     own, orders = rooms_own(g, render, sources, mics, order)
     assert 0 not in orders[0][0] and orders[0][0].size and 0 in orders[1][0]
     ours = responses_of(g, render, sources, mics, order)
-    assert_as_the_rooms_own(ours, own)
+    assert_as_the_rooms_own(ours, own, render)
     assert np.sum(ours[0][0] ** 2) > 0.0
 
 
@@ -337,10 +345,10 @@ def test_a_directional_source_is_traced_as_the_room_traces_it(copies):
         facing = pra.DirectionVector(azimuth=0.4, colatitude=1.3, degrees=False)
         return [pra.SoundSource([1.5, 2.0, 1.5], directivity=pra.CardioidFamily(orientation=facing, p=CARDIOID_P["cardioid"], gain=1.0)), pra.SoundSource([2.5, 1.0, 1.2])]
 
-    g = geometry(extra=(panel(),))
+    g = geometry(SPECULAR, (panel(SPECULAR),))
     mics = np.array([[5.0, 3.0, 1.5], [4.0, 4.0, 1.0]]).T
     own, _ = rooms_own(g, "rays", sources(), mics, 2)
     directions = [np.eye(3), -np.eye(3)] if copies else None
     run = ray_traced_run(g, sources(), mics, 48000, max_order=2, n_rays=2000, duration=0.3, seed=1, directions=directions)
-    assert_as_the_rooms_own(run.responses, own)
+    assert_as_the_rooms_own(run.responses, own, "rays")
     assert (run.histograms is not None) == copies

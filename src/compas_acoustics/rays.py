@@ -837,7 +837,7 @@ class SpecularReflections(RayField):
         if not sources or not receivers:
             return cls()
 
-        _warn_if_the_search_is_slow(geometry, max_order)
+        _warn_if_the_search_is_slow(geometry, max_order, len(receivers))
         room = geometry.to_pra(Defaults().SAMPLING_RATE, max_order, ray_tracing=False, air_absorption=False)
         for _, source in sources:
             room.add_source(np.asarray(source.position, dtype=float))

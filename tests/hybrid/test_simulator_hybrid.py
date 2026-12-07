@@ -667,48 +667,63 @@ def test_the_pairs_render_on_the_threads_that_fit_in_half_the_machines_memory(mo
 
 
 @pytest.mark.parametrize("method", [Mono, Binaural, Ambisonics, "given reference"])
-def test_a_run_cancelled_while_it_waits_for_another_starts_nothing_of_its_own(monkeypatch, method):
-    """The cancel comes as the run asks for the lock another run holds, after every earlier report. With a given
-    reference the hybrid has searched by then, and waits to trace its directional histograms."""
+def test_a_run_cancelled_while_it_waits_for_another_stops_at_once(monkeypatch, method):
+    """Another simulation holds pyroomacoustics' state and keeps it: the cancelled run ends without it, and has
+    searched and traced nothing."""
+    import threading
+
     import pyroomacoustics as pra
 
-    import compas_acoustics.room.raytracing as module
+    import compas_acoustics.room.geometry as geometry
+    import compas_acoustics.room.raytracing as raytracing
     from compas_acoustics.worker import jobs
 
-    class CancelledInTheQueue:
-        def __enter__(self):
-            waited.append(jobs.cancel("waiting"))
-            return lock.__enter__()
+    class Asked:
+        def acquire(self, timeout=-1):
+            asked.set()
+            return lock.acquire(timeout=timeout)
 
-        def __exit__(self, *error):
-            return lock.__exit__(*error)
+        def release(self):
+            lock.release()
+
+    def another():
+        with lock:
+            held.set()
+            done.wait(60)
+
+    def simulate():
+        jobs.start("waiting")
+        try:
+            scene.simulate(method)
+        except jobs.Cancelled:
+            cancelled.append(True)
+        finally:
+            jobs.finish("waiting")
 
     scene = make()
-    if method == "given reference":
-        method = Ambisonics(references(scene), late_envelope="directional", seed=1, **FAST)
-        searches_before = 1
-    else:
-        method = method(seed=1, **FAST)
-        searches_before = 0
-    waited, searches, traces = [], [], []
-    lock, search, trace = module.PRA_STATE, pra.Room.image_source_model, module._each_source_traced
-    monkeypatch.setattr(module, "PRA_STATE", CancelledInTheQueue())
+    method = Ambisonics(references(scene), late_envelope="directional", seed=1, **FAST) if method == "given reference" else method(seed=1, **FAST)
+    searches, traces, cancelled = [], [], []
+    lock, search, trace = geometry.PRA_STATE, pra.Room.image_source_model, raytracing._traced_part
+    asked, held, done = threading.Event(), threading.Event(), threading.Event()
     monkeypatch.setattr(pra.Room, "image_source_model", lambda room: searches.append(room) or search(room))
-    monkeypatch.setattr(module, "_each_source_traced", lambda room: traces.append(room) or trace(room))
-    jobs.start("waiting")
+    monkeypatch.setattr(raytracing, "_traced_part", lambda *part: traces.append(part) or trace(*part))
+    holder, run = threading.Thread(target=another), threading.Thread(target=simulate)
+    holder.start()
+    assert held.wait(10)
+    monkeypatch.setattr(geometry, "PRA_STATE", Asked())
     try:
-        with pytest.raises(jobs.Cancelled):
-            scene.simulate(method)
+        run.start()
+        assert asked.wait(30)
+        assert jobs.cancel("waiting")
+        run.join(10)
+        stopped = not run.is_alive()
     finally:
-        jobs.finish("waiting")
-    assert waited == [True]
-    assert (len(searches), len(traces)) == (searches_before, 0)
-
-
-def test_the_machines_memory_is_read():
-    from compas_acoustics.simulation_methods.hybrid import _physical_memory
-
-    assert _physical_memory() >= 2**30
+        done.set()
+        holder.join()
+        run.join()
+    assert stopped
+    assert cancelled == [True]
+    assert (len(searches), len(traces)) == (0, 0)
 
 
 @pytest.mark.parametrize("method", [Ambisonics, Binaural])
