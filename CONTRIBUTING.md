@@ -76,7 +76,7 @@ python tools/import_backend_materials.py
 
 ## Documentation
 
-The documentation is built with MkDocs from `docs/`. How to build it, add an example and update the Grasshopper
+The documentation is built with MkDocs from `docs/`. How to build it, add an example, and update the Grasshopper
 component screenshots is in
 [Contributing to the documentation](https://gramaziokohler.github.io/compas_acoustics/latest/developer_guide/docs.html).
 How the Grasshopper plugin talks to its Python worker is in
