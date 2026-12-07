@@ -54,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+* Fixed the time labels of `Analyser.plot` overlapping for long EDT, T20 and T30: the steps grow with the times (0.1 or 0.2 s for short ones, 0.5 or 1 s for long ones) instead of a fixed 0.2 s.
+
 * Fixed a second `RayField.display_in_viewer` in one process showing the objects of the first as well (compas_viewer's `Viewer` is one per process): each display starts from an empty scene.
 
 * Fixed simulations that overlap in one process, as two Simulate components running at once do in the worker, changing each other's results: pyroomacoustics seeds and draws process-wide, so a seeded `Mono`, `Binaural` or `Ambisonics` gave another random realization on each overlap, and at times a run failed on the octave bands of a room built meanwhile. One thread at a time now holds that state (`compas_acoustics.room.geometry.PRA_STATE`), from a run's seed to its last draw. A run that is cancelled while it waits to trace does not start its trace.

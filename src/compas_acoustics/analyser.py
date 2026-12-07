@@ -742,11 +742,16 @@ class Analyser:
                 from matplotlib.ticker import FormatStrFormatter
                 from matplotlib.ticker import MultipleLocator
 
-                ax.yaxis.set_major_locator(MultipleLocator(0.2))
                 ax.yaxis.set_major_formatter(FormatStrFormatter("%.1f"))
                 if ylim and (ylim[1] - ylim[0]) < 0.4:
                     mid = (ylim[0] + ylim[1]) / 2
                     ylim = [mid - 0.3, mid + 0.3]
+                if ylim:
+                    # the smallest step of 0.1, 0.2, 0.5, 1, 2, 5 ... s with at most 12 of them, so the labels
+                    # neither overlap on long times nor repeat (one decimal) on short ones
+                    span = ylim[1] - ylim[0]
+                    step = next(m * 10.0**k for k in range(-1, 4) for m in (1, 2, 5) if span / (m * 10.0**k) <= 12 or k == 3)
+                    ax.yaxis.set_major_locator(MultipleLocator(step))
 
             if ylim:
                 if ylim[0] == ylim[1]:
