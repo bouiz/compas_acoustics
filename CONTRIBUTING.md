@@ -58,6 +58,22 @@ command line to ease recurring operations:
 * `invoke test`: Run all tests and checks in one swift command.
 * `invoke`: Show available tasks.
 
+## Grasshopper plugin development
+
+The plugin is `src/compas_acoustics_ghcsharp/CompasAcoustics.sln`: build it with `invoke build-gha` (or `dotnet build`),
+and test it with `dotnet test` as step 5 describes.
+Each component takes its names, descriptions, ports and icon from `src/compas_acoustics_ghcsharp/CompasAcoustics.Grasshopper/Components/Specs/<CA_name>/`.
+After a change to `src/compas_acoustics/pb/protobuf_defs/compas_acoustics/pb/generated/acoustics.proto`, run `invoke generate` (Python and C# bindings)
+and `python tests/pb_fixtures/generate.py` (the payloads the C# tests read).
+
+## Materials library
+
+Materials are grouped in categories (`MaterialCategory`). To update the materials that come from pyroomacoustics, run:
+
+```bash
+python tools/import_backend_materials.py
+```
+
 ## Documentation
 
 The documentation is built with MkDocs from `docs/`. How to build it, add an example and update the Grasshopper

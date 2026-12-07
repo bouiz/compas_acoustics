@@ -26,49 +26,11 @@ pip install compas_acoustics
 Rhino. Then place the **Worker** component (Util panel) in Grasshopper and press **Install**: it creates the
 worker, the Python 3.12 environment the components compute in.
 
-For development, [CONTRIBUTING.md](CONTRIBUTING.md) describes the setup and the workflow.
+For development, [CONTRIBUTING.md](https://github.com/gramaziokohler/compas_acoustics/blob/main/CONTRIBUTING.md) describes the setup and the workflow.
 
 ## Getting started
 
-Every simulation method runs through `scene.simulate`:
-
-```python
-import compas_acoustics as ca
-
-scene = ca.Scene("room")
-scene.add_acoustic_objects(ca.AcousticObjectsLibrary.shoebox_room(8, 6, 3, materials=ca.AcousticMaterial("wall", 0.2, 0.1)))
-scene.add_source(ca.Source("talker", 2, 2, 1.6))
-scene.add_receiver(ca.Receiver("listener", 6, 4, 1.2, direction=[-1, -0.5, 0]))
-
-mono = scene.simulate(ca.Mono(ray_tracing=True))  # pyroomacoustics: image sources + ray tracing
-binaural = scene.simulate(ca.Binaural())  # needs Python >= 3.11
-ambisonics = scene.simulate(ca.Ambisonics(sh_order=1))  # ACN/SN3D, for a decoder elsewhere
-
-speech = ca.Defaults().ANECHOIC_SOUNDFILES_LIBRARY_PATH + "/female_speech.wav"
-signal = ca.Auraliser(list(binaural.values()), anechoic_sounds=[speech]).convolve()  # (samples, 2)
-```
-
-`Auraliser` convolves and keeps the format of its responses: mono, binaural, or ambisonic ACN/SN3D (AmbiX) to save as a
-multichannel file for an ambisonic decoder elsewhere. There is no ambisonic-to-binaural or stereo decoder: for headphones,
-simulate with `Binaural`.
-
-The examples, Python scripts and Grasshopper definitions with their pages, are in `docs/python/examples/` and `docs/grasshopper/examples/`, one folder per example: `simple_simulation_shoebox` (a room from scratch), `obj` (a room from OBJ files), `rays`, `scattered_rays` and `specular_reflections` (ray and image-source paths for display) in Python; in Grasshopper also `auralizations`, `billiard` and `visualise_energy_map`.
-
-## Grasshopper plugin development
-
-The plugin is `src/compas_acoustics_ghcsharp/CompasAcoustics.sln`: build it with `invoke build-gha` (or `dotnet build`), test it with
-`dotnet test src/compas_acoustics_ghcsharp/CompasAcoustics.sln`.
-Each component takes its names, descriptions, ports and icon from `src/compas_acoustics_ghcsharp/CompasAcoustics.Grasshopper/Components/Specs/<CA_name>/`.
-After a change to `src/compas_acoustics/pb/protobuf_defs/.../acoustics.proto`, run `invoke generate` (Python and C# bindings)
-and `python tests/pb_fixtures/generate.py` (the payloads the C# tests read).
-
-## Materials library
-
-Materials are grouped in categories (`MaterialCategory`). To update the materials that come from pyroomacoustics, run:
-
-```bash
-python tools/import_backend_materials.py
-```
+To get started with `compas_acoustics` look at the [Python](https://gramaziokohler.github.io/compas_acoustics/latest/python/examples/index.html) and [Grasshopper](https://gramaziokohler.github.io/compas_acoustics/latest/grasshopper/examples/index.html) examples.
 
 ## Documentation
 
