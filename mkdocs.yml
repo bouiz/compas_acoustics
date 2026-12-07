@@ -138,7 +138,7 @@ nav:
   - Troubleshooting: troubleshooting.md
   - Developer Guide:
       - developer_guide/contributing.md
-      - developer_guide/docs.md
+      - Documentation: developer_guide/docs.md
       - developer_guide/worker.md
   - License: license.md
   - Citing: citing.md
