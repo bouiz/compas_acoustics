@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added `benchmarks/` and `invoke bench --set quick|full`: five rooms (four built in code and an OBJ model of lecture room HIL D 24.1), `Mono`, `Ambisonics` and `EnergyMap` cases timed in processes of their own, with peak memory and a SHA-256 of the results, and a comparison of two runs.
+
 ### Changed
 
 * The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.
