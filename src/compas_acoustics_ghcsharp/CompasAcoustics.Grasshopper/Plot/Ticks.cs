@@ -26,7 +26,7 @@ namespace CompasAcoustics.Grasshopper
             return 10.0 * magnitude;
         }
 
-        private static int Decimals(double step) => Math.Max(0, -(int)Math.Floor(Math.Log10(step)));
+        internal static int Decimals(double step) => Math.Max(0, -(int)Math.Floor(Math.Log10(step)));
 
         /// <summary>Nice ticks from at or below <paramref name="low"/> to at or above <paramref name="high"/>.</summary>
         public static double[] Linear(double low, double high) => Linear(low, high, out _);

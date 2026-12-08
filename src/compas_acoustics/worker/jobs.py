@@ -3,7 +3,8 @@
 A call that comes with a call id runs as a job of its request thread. Long computations report their stages with
 :func:`progress`, which also stops them, with :class:`Cancelled`, once a client cancelled the call. Outside a job
 (a script, a test, the Python client's own process) both are no-ops, so the methods report unconditionally.
-A stage that is running when the call is cancelled finishes; the next report raises.
+A stage that is running when the call is cancelled finishes, unless it asks in between (:func:`check`); the next
+report raises.
 """
 
 import threading

@@ -16,7 +16,7 @@ from compas_acoustics.room.air import AirConditions
 from compas_acoustics.room.air import air_or_default
 from compas_acoustics.room.geometry import SYNTHESIS_BANDS
 
-__all__ = ["DiffuseFieldWarning", "air_attenuation", "mean_absorption", "predicted_rt"]
+__all__ = ["DiffuseFieldWarning", "air_attenuation", "eyring_absorption", "mean_absorption", "predicted_rt"]
 
 
 class DiffuseFieldWarning(UserWarning):
@@ -145,3 +145,43 @@ def predicted_rt(
         with np.errstate(divide="ignore"):
             rt = 1.0 / (1.0 / rt + 4.0 * air_attenuation(air) / k)
     return rt
+
+
+def eyring_absorption(
+    geometry,
+    rt,
+    *,
+    air_absorption: bool = True,
+    air: Optional[AirConditions] = None,
+) -> np.ndarray:
+    """The absorption coefficient on ``SYNTHESIS_BANDS`` (8,) that, on every surface, gives the Eyring time ``rt``.
+
+    The exact inverse of :func:`predicted_rt` with ``model="eyring"`` and the same ``air_absorption`` and ``air``,
+    whose speed of sound ``c`` it takes: the ``4 m V`` term is taken out in closed form, then
+    ``alpha = 1 - exp(-K V / (S T))`` with ``K = 24 ln(10) / c``. Raises ``ValueError`` naming the bands whose ``rt``
+    needs a coefficient above ``1 - 1e-6`` (the hybrid methods' limit) or is as long as the air alone allows,
+    ``K / (4 m)``, or longer, where the coefficient would be zero.
+    """
+    if not geometry.is_closed:
+        raise ValueError("A diffuse-field prediction needs a closed room; the boundary surfaces do not close a volume.")
+    rt = np.broadcast_to(np.asarray(rt, dtype=float), (len(SYNTHESIS_BANDS),))
+    k = 24.0 * np.log(10.0) / air_or_default(air).speed_of_sound
+    m = air_attenuation(air) if air_absorption else np.zeros(len(SYNTHESIS_BANDS))
+    volume, area = geometry.volume, geometry.surface_area
+
+    shortest = 1.0 / (1.0 / (-k * volume / (area * np.log(1e-6))) + 4.0 * m / k)
+    with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+        longest = np.where(m > 0.0, k / (4.0 * m), np.inf)
+        alpha = -np.expm1(-k * volume / (area * (1.0 / (1.0 / rt - 4.0 * m / k))))
+    # within rounding of the air's limit the coefficient comes out zero, which no surface can have
+    infeasible = ~((rt >= shortest) & (rt < longest) & (alpha > 0.0))
+    if np.any(infeasible):
+        bands = "; ".join(
+            f"{band:g} Hz: {t:g} s, feasible {lo:.3g} to {hi:.3g} s"
+            for band, t, lo, hi in zip(np.array(SYNTHESIS_BANDS)[infeasible], rt[infeasible], shortest[infeasible], longest[infeasible])
+        )
+        with_air = " with the air's absorption" if air_absorption else ""
+        raise ValueError(
+            f"target_rt cannot be reached in this room ({volume:.4g} m3, {area:.4g} m2) with one absorption coefficient on every surface, by Eyring{with_air}: {bands}."
+        )
+    return alpha

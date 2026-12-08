@@ -21,8 +21,8 @@ import numpy as np
 
 __all__ = ["RayCaster"]
 
-_INSTALL_HINT = "ray casting needs trimesh and embreex: run Install Worker, or pip install compas_acoustics[lab]"
-_NO_EMBREE = "ray casting needs embreex (without it, it is much slower): run Install Worker, or pip install embreex"
+_INSTALL_HINT = "ray casting needs trimesh and embreex: press Install on the Worker component, or pip install compas_acoustics[lab]"
+_NO_EMBREE = "ray casting needs embreex (without it, it is much slower): press Install on the Worker component, or pip install embreex"
 
 
 class RayCaster:

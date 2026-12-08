@@ -39,6 +39,16 @@ namespace CompasAcoustics.Grasshopper
             return envelope;
         }
 
+        /// <summary>The share of a lane's half height the peak of a signal reaches, so that it never touches the lane's edge.</summary>
+        public const float Headroom = 0.95f;
+
+        /// <summary>The scale that brings the peak of <paramref name="envelope"/> to <see cref="Headroom"/> of a lane's half height.</summary>
+        public static float Scale((float min, float max)[][] envelope)
+        {
+            var top = envelope.SelectMany(l => l).Select(c => Math.Max(Math.Abs(c.min), Math.Abs(c.max))).DefaultIfEmpty(0).Max();
+            return top > 0 ? Headroom / top : 1;
+        }
+
         /// <summary>The gap between two channels' lanes.</summary>
         public const float LaneGap = 2;
 

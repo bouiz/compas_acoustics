@@ -469,6 +469,7 @@ namespace CompasAcoustics.Grasshopper
     {
         private static readonly string[] Bands = { "125 Hz", "250 Hz", "500 Hz", "1 kHz", "2 kHz", "4 kHz", "8 kHz" };
         private Mesh? _drawn;
+        private EnergyMapLegend? _legend;
 
         public VisualiseEnergyMapComponent() : base("CA_Visualise_Energy_Map") { }
         protected override string SpecKey => "CA_Visualise_Energy_Map";
@@ -502,7 +503,11 @@ namespace CompasAcoustics.Grasshopper
             _ => null,
         };
 
-        protected override void Clear() => _drawn = null;
+        protected override void Clear()
+        {
+            _drawn = null;
+            _legend = null;
+        }
 
         protected override bool RunsInBackground => true;
 
@@ -530,6 +535,11 @@ namespace CompasAcoustics.Grasshopper
                 return;
             }
             var range = Value<Interval>(access, "range");
+            if (range is Interval given && !EnergyMapColours.IsScale(given))
+            {
+                Warn("Input parameter 'range' needs two different, finite levels; the colours run between the lowest and highest level on the mesh.");
+                range = null;
+            }
             // a point every 'spacing': the faces of the mesh given (a plane of one face) split into grids
             var (corners, faceCorners) = EnergyMapColours.Subdivide(mesh.Vertices.ToPoint3dArray(),
                 mesh.Faces.Select(MeshConversion.Corners).ToArray(), spacing);
@@ -550,7 +560,8 @@ namespace CompasAcoustics.Grasshopper
                 var label = band is int i ? Bands[i] : "dB(A)";
                 var colours = level.Select(v => EnergyMapColours.Of(v, scale.low, scale.high)).ToArray();
                 _drawn = EnergyMapColours.Coloured(vertices, faces, colours);
-                Box = BoxOf(vertices);
+                _legend = EnergyMapLegend.Create(vertices, faces, level, scale.low, scale.high, EnergyMapLegend.Title(band is int t ? Bands[t] : null));
+                Box = BoxOf(vertices.Concat(_legend?.Extent ?? Array.Empty<Point3d>()));
                 Status(string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:0.0} to {2:0.0} dB", label, scale.low, scale.high),
                     string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0} {1:0.0} to {2:0.0} dB\n{3} points{4}",
                         label, scale.low, scale.high, faces.Length,
@@ -598,6 +609,8 @@ namespace CompasAcoustics.Grasshopper
             base.DrawViewportMeshes(args);
             if (_drawn != null)
                 args.Display.DrawMeshFalseColors(_drawn);
+            // with the map and not with the wires, which Grasshopper's wireframe preview draws alone
+            _legend?.Draw(args.Display);
         }
     }
 }

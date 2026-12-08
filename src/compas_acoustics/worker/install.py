@@ -1,6 +1,6 @@
 """Create the worker's environment: a uv-managed CPython 3.12 with compas_acoustics, recorded in CONFIG.
 
-For Python scripts; in Grasshopper the Install Worker component does this. Run with a Python that has
+For Python scripts; in Grasshopper the Worker component's Install does this. Run with a Python that has
 compas_acoustics, with the wheel to install::
 
     python -m compas_acoustics.worker.install --wheel compas_acoustics-<version>-py3-none-any.whl

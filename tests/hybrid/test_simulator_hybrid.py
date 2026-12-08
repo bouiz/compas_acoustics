@@ -652,6 +652,80 @@ def test_a_given_mono_reference_at_the_methods_order_lends_its_search_to_the_ear
         assert np.array_equal(by_method[key].ir, ir.ir)
 
 
+def test_the_pairs_render_on_the_threads_that_fit_in_half_the_machines_memory(monkeypatch):
+    """A pair of 4 s on 96 delays peaks at about 2.5 GB."""
+    import compas_acoustics.simulation_methods.hybrid as module
+
+    monkeypatch.setattr(module.os, "cpu_count", lambda: 16)
+    for memory, threads in ((64e9, 6), (16e9, 3), (8e9, 1), (2e9, 1)):
+        monkeypatch.setattr(module, "_physical_memory", lambda: memory)
+        assert module._pair_threads(6, 4 * FS, 96) == threads
+    monkeypatch.setattr(module.os, "cpu_count", lambda: 2)
+    assert module._pair_threads(6, 4 * FS, 96) == 1
+    monkeypatch.setattr(module, "_physical_memory", lambda: 64e9)
+    assert module._pair_threads(6, 4 * FS, 96) == 2
+
+
+@pytest.mark.parametrize("method", [Mono, Binaural, Ambisonics, "given reference"])
+def test_a_run_cancelled_while_it_waits_for_another_stops_at_once(monkeypatch, method):
+    """Another simulation holds pyroomacoustics' state and keeps it: the cancelled run ends without it, and has
+    searched and traced nothing."""
+    import threading
+
+    import pyroomacoustics as pra
+
+    import compas_acoustics.room.geometry as geometry
+    import compas_acoustics.room.raytracing as raytracing
+    from compas_acoustics.worker import jobs
+
+    class Asked:
+        def acquire(self, timeout=-1):
+            asked.set()
+            return lock.acquire(timeout=timeout)
+
+        def release(self):
+            lock.release()
+
+    def another():
+        with lock:
+            held.set()
+            done.wait(60)
+
+    def simulate():
+        jobs.start("waiting")
+        try:
+            scene.simulate(method)
+        except jobs.Cancelled:
+            cancelled.append(True)
+        finally:
+            jobs.finish("waiting")
+
+    scene = make()
+    method = Ambisonics(references(scene), late_envelope="directional", seed=1, **FAST) if method == "given reference" else method(seed=1, **FAST)
+    searches, traces, cancelled = [], [], []
+    lock, search, trace = geometry.PRA_STATE, pra.Room.image_source_model, raytracing._traced_part
+    asked, held, done = threading.Event(), threading.Event(), threading.Event()
+    monkeypatch.setattr(pra.Room, "image_source_model", lambda room: searches.append(room) or search(room))
+    monkeypatch.setattr(raytracing, "_traced_part", lambda *part: traces.append(part) or trace(*part))
+    holder, run = threading.Thread(target=another), threading.Thread(target=simulate)
+    holder.start()
+    assert held.wait(10)
+    monkeypatch.setattr(geometry, "PRA_STATE", Asked())
+    try:
+        run.start()
+        assert asked.wait(30)
+        assert jobs.cancel("waiting")
+        run.join(10)
+        stopped = not run.is_alive()
+    finally:
+        done.set()
+        holder.join()
+        run.join()
+    assert stopped
+    assert cancelled == [True]
+    assert (len(searches), len(traces)) == (0, 0)
+
+
 @pytest.mark.parametrize("method", [Ambisonics, Binaural])
 def test_pairs_rendered_together_on_threads_are_each_as_rendered_alone(method):
     sources = [Source("src", 2.0, 4.0, 1.5), Source("other", 6.0, 2.0, 1.2)]

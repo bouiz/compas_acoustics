@@ -130,6 +130,50 @@ namespace CompasAcoustics.Grasshopper.Tests
             Assert.Empty(_calls);
         }
 
+        [Theory]
+        [InlineData(1)]
+        [InlineData(8)]
+        public void ATargetTail_SendsItsTargetRt_AndRestsTheLateEnvelope(int count)
+        {
+            var component = new SimulateAmbisonicsComponent();
+            var access = Access("target", referenced: false, run: true, lateEnvelope: "directional");
+            access.Lists["target_rt"] = Enumerable.Repeat(1.2, count).ToArray();
+            Solve(component, access);
+            var settings = Settings();
+            Assert.Equal("target", settings["tail"]);
+            Assert.Equal(false, settings["late_envelope"]);
+            if (count == 1)
+                Assert.Equal(1.2, settings["target_rt"]);
+            else
+                Assert.Equal(Enumerable.Repeat<object?>(1.2, count), (IEnumerable<object?>)settings["target_rt"]!);
+            Assert.False(component.ControlEnabled("late_envelope"));
+            Assert.Empty(component.RuntimeMessages(GH_RuntimeMessageLevel.Warning));
+        }
+
+        [Fact]
+        public void ATargetTailWithoutTargetRt_Warns_AndCallsNoWorker()
+        {
+            var component = new SimulateBinauralComponent();
+            Solve(component, Access("target", referenced: false, run: true));
+            Assert.Contains("needs target_rt", Assert.Single(component.RuntimeMessages(GH_RuntimeMessageLevel.Warning)));
+            Assert.Equal("connect target_rt", component.Message);
+            Assert.Empty(_calls);
+        }
+
+        [Theory]
+        [InlineData(null)]
+        [InlineData("eyring")]
+        public void TargetRtWithAnotherTail_Warns_AndCallsNoWorker(string? tail)
+        {
+            var component = new SimulateBinauralComponent();
+            var access = Access(tail, referenced: false, run: true);
+            access.Lists["target_rt"] = new[] { 1.2 };
+            Solve(component, access);
+            Assert.Contains("choose the tail target", Assert.Single(component.RuntimeMessages(GH_RuntimeMessageLevel.Warning)));
+            Assert.Equal("choose tail target", component.Message);
+            Assert.Empty(_calls);
+        }
+
         private const string Stale = "The reference is from an earlier model: rerun Simulate Mono first.";
 
         private static FakeAccess StaleAccess(bool run)
@@ -266,6 +310,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         [InlineData("reference")]
         [InlineData("eyring")]
         [InlineData("sabine")]
+        [InlineData("target")]
         public void ATailOfTheNewLayout_RoundTrips(string tail)
         {
             var hybrid = new SimulateBinauralComponent();

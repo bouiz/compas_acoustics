@@ -11,6 +11,34 @@
   margin-right: 0.5rem;
 }
 
+/* The four figures at the top of the introduction: a 2 x 2 grid, one column on narrow screens.
+   Every cell has the same shape; an image that does not match is cropped in the grid (a click shows it whole). */
+.md-typeset .ca-intro-grid {
+  margin: 0 0 1.5em;
+}
+.md-typeset .ca-intro-grid__images {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 0.5rem;
+}
+.md-typeset .ca-intro-grid__images p {
+  display: contents;
+}
+.md-typeset .ca-intro-grid__images a {
+  display: block;
+}
+.md-typeset .ca-intro-grid__images img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  margin: 0;
+}
+@media screen and (max-width: 44.9375em) {
+  .md-typeset .ca-intro-grid__images {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Port names in the first column of the component tables stay on one line (only there: other tables wrap). */
 .md-typeset .ca-ports td:first-child code {
   white-space: nowrap;

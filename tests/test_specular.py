@@ -171,10 +171,10 @@ def test_the_search_warns_when_it_would_be_slow(monkeypatch):
     import compas_acoustics.simulation_methods.base as base
 
     calls = []
-    monkeypatch.setattr(base, "_warn_if_the_search_is_slow", lambda geometry, order, *args, **kwargs: calls.append((geometry, order)))
+    monkeypatch.setattr(base, "_warn_if_the_search_is_slow", lambda *args: calls.append(args))
     SpecularReflections.from_scene(shoebox(), max_order=2)
-    assert len(calls) == 1
-    assert isinstance(calls[0][0], RoomGeometry) and len(calls[0][0].faces) == 6 and calls[0][1] == 2
+    ((geometry, order, n_receivers),) = calls
+    assert isinstance(geometry, RoomGeometry) and len(geometry.faces) == 6 and (order, n_receivers) == (2, 1)
 
 
 def test_an_image_traced_on_a_second_attempt_is_not_counted_as_untraced(monkeypatch):
