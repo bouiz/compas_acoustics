@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+
+* Added `Analyser(ir, channel=...)` (any channel, no note), `Analyser.decay_curves()` (the energy decay curve per band) and `Analyser.reliability()`. The latter gives, per band, the dynamic range the decay offers, ISO 3382-2's non-linearity of the T20 and T30 fits, and whether EDT, T20 and T30 can be trusted.
+* Added `Analyser.analyse(parameters=...)`: only the requested parameters, and the methods they need, are computed; `("T30", "EDT", "C50", "C80", "D50", "STI")` skips the sound strength, the DRR, the centre time and the lateral fractions. `print_table`, `plot` and `export_csv` default to the parameters analysed.
+* Added `compas_acoustics.analyser.decay_end(ir, trim_db, margin)` (it was private): where a response's Schroeder curve has fallen `trim_db`, to cut a response where its reverberation has decayed rather than at the level of its direct sound.
+
+### Changed
+
+* The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.
+
+* Changed the `Analyser` to give the same results 3 to 5 times faster: each octave band is filtered only until its filter has rung out after the last non-zero sample (the rest is below 1e-30 of its energy, and was arithmetic on subnormal numbers), the zero-phase bands are kept for the analyser's lifetime (cleared when the response or the rate changes), and the STI takes the analyser's octave bank, the same as pyrato's, with one complex exponential per modulation frequency for all bands. One filter bank is designed per rate, in place of eight.
+
+### Removed
+
+
+## [0.2.1] 2026-12-08
+
+### Added
+
 * The docs workflow can be run by hand (`workflow_dispatch`) with a released version, such as `0.2.0`: it builds the documentation from main and deploys it as that version and as latest, for documentation fixes between releases.
 * Added `compas_acoustics.auraliser.integrated_loudness`, the gated integrated loudness of a mono signal (ITU-R BS.1770-4, Annex 1).
 * Added a colour bar to Visualise Energy Map, drawn in the Rhino viewport with the map: in the map's plane, centred along the right edge of the smallest rectangle around it, 4 m long on every map (one box where all levels are equal), in the map's colours, with the two ends to 0.1 dB (finer on a scale under about 0.5 dB) and round steps between, titled dB(A) or with the band. An end that levels go past (of a given `range`, or points that no energy reaches) reads `<=` or `>=`, and a grey box stands for the faces outside the room. Its text is turned when seen from behind, and the Preview button shows or hides it with the map. A `range` whose ends are equal or not finite is not used, with a warning.
@@ -17,10 +35,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Added a Contributing page to the Developer Guide: it shows `CONTRIBUTING.md`, so GitHub and the documentation have one text.
 * Added `tail="target"` and `target_rt` to `Binaural` and `Ambisonics`: a given reverberation time per octave band, one value or eight, with every surface of the early field at the absorption that gives it by Eyring (`compas_acoustics.room.diffuse.eyring_absorption`, `RoomTarget.from_rt`).
 * Added the `target` tail and the `target_rt` input to Simulate Binaural and Simulate Ambisonics.
-
-* Added `Analyser(ir, channel=...)` (any channel, no note), `Analyser.decay_curves()` (the energy decay curve per band) and `Analyser.reliability()`. The latter gives, per band, the dynamic range the decay offers, ISO 3382-2's non-linearity of the T20 and T30 fits, and whether EDT, T20 and T30 can be trusted.
-* Added `Analyser.analyse(parameters=...)`: only the requested parameters, and the methods they need, are computed; `("T30", "EDT", "C50", "C80", "D50", "STI")` skips the sound strength, the DRR, the centre time and the lateral fractions. `print_table`, `plot` and `export_csv` default to the parameters analysed.
-* Added `compas_acoustics.analyser.decay_end(ir, trim_db, margin)` (it was private): where a response's Schroeder curve has fallen `trim_db`, to cut a response where its reverberation has decayed rather than at the level of its direct sound.
 
 ### Changed
 
@@ -56,8 +70,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Changed Cancel to stop a simulation sooner: a run that waits for another simulation's image source search and ray trace stops at once (`compas_acoustics.room.geometry.pra_state`), where it waited for that simulation to end, and a run that traces or searches in its own process starts no further part of the trace and no further source's search, where it finished the trace.
 
 * Changed the estimate of the image source search time and its warning: `simulation_methods.image_source_search_seconds(n_faces, order, n_receivers=1)` is per source, in proportion to the receivers, and grows by about `n_faces / 1.9` per order (it was `n_faces / 2.2`, for one receiver, and several times too low for rooms of many faces); the warning says so and names hours above one hour.
-
-* Changed the `Analyser` to give the same results 3 to 5 times faster: each octave band is filtered only until its filter has rung out after the last non-zero sample (the rest is below 1e-30 of its energy, and was arithmetic on subnormal numbers), the zero-phase bands are kept for the analyser's lifetime (cleared when the response or the rate changes), and the STI takes the analyser's octave bank, the same as pyrato's, with one complex exponential per modulation frequency for all bands. One filter bank is designed per rate, in place of eight.
 
 ### Fixed
 
