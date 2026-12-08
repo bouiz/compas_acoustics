@@ -43,6 +43,7 @@ from compas_acoustics.analyser import time_response
 from compas_acoustics.auraliser import Auraliser
 from compas_acoustics.pb import SCHEMA
 from compas_acoustics.pb.types import Audio
+from compas_acoustics.room import checks
 from compas_acoustics.room.pra import CARDIOID_P
 from compas_acoustics.worker import fingerprint
 from compas_acoustics.worker import jobs
@@ -59,6 +60,7 @@ __all__ = [
     "make_acoustic_object",
     "make_scene",
     "room_measures",
+    "check_scene",
     "analysis",
     "auralise",
     "save_impulse_responses",
@@ -120,11 +122,12 @@ def info():
     }
 
 
-def simulate(scene, method, settings, references=None):
+def simulate(scene, method, settings, references=None, check=False):
     """``{"responses": {method name: {key: ImpulseResponse}}, "warnings": [str]}`` of ``scene`` simulated.
 
     ``method`` is ``'binaural'``, ``'ambisonics'`` or ``'mono'``, ``settings`` its keyword arguments and ``references``
-    its ``reference``, keyed as :meth:`SimulationContext.key` keys a pair.
+    its ``reference``, keyed as :meth:`SimulationContext.key` keys a pair. ``check`` is :meth:`Scene.simulate`'s: the
+    issues of :func:`check_scene` come among the warnings.
     """
     method_class = _method_class(method)
     settings = dict(settings or {})
@@ -132,7 +135,7 @@ def simulate(scene, method, settings, references=None):
         settings["reference"] = dict(references)
     with _user_warnings() as messages:
         method = method_class(**settings)
-        rirs = scene.simulate(method)
+        rirs = scene.simulate(method, check=bool(check))
     return {"responses": {method.name: dict(rirs)}, "warnings": messages}
 
 
@@ -235,6 +238,15 @@ def room_measures(scene):
         # a scene without surfaces
         return {"volume": None, "area": None}
     return {"volume": float(geometry.volume) if geometry.is_closed else None, "area": geometry.surface_area}
+
+
+def check_scene(scene, min_distance=0.1, thorough=False):
+    """``{"issues": [{"kind", "severity", "message", "count", "points", "polylines", "face_ids"}], "warnings": [str]}``:
+    the problems :func:`compas_acoustics.room.checks.check_scene` finds in ``scene``, each with its locations, and the
+    warnings building its room gives."""
+    with _user_warnings() as messages:
+        issues = checks.check_scene(scene, min_distance=float(min_distance), thorough=bool(thorough), warn=False)
+    return {"issues": [issue.to_dict() for issue in issues], "warnings": messages}
 
 
 # =============================================================================

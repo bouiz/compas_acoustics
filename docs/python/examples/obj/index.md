@@ -136,7 +136,8 @@ for issue in check_scene(scene):
 ```
 
 `check_scene(scene, thorough=True)` also traces rays from the sources and receivers, to find surfaces between them,
-rays that leave the room and parts of it no ray reaches; it takes longer on large models.
+rays that leave the room and parts of it no ray reaches; it takes longer on large models. `scene.simulate(method,
+check=True)` runs the same checks as warnings before it simulates.
 
 ### Sixth step: simulate and analyse
 

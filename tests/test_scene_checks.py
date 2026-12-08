@@ -22,6 +22,7 @@ from compas_acoustics.room.checks import SceneIssue
 from compas_acoustics.room.checks import check_scene
 from compas_acoustics.room.geometry import RoomGeometry
 from compas_acoustics.room.geometry import _segments
+from compas_acoustics.simulation_methods import Mono
 
 WALL = AcousticMaterial("wall", 0.2, 0.1)
 WOOD = AcousticMaterial("wood", 0.1, 0.3)
@@ -317,3 +318,27 @@ def test_an_issue_is_plain_data():
     data = issue.to_dict()
     assert json.loads(json.dumps(data)) == data
     assert set(data) == {"kind", "severity", "message", "count", "points", "polylines", "face_ids"}
+
+
+# ---------------------------------------------------------------------------
+# Scene.simulate(check=)
+# ---------------------------------------------------------------------------
+
+
+def simulated(scene, **options):
+    method = Mono(image_source_order=2, ray_tracing=True, n_rays=500, duration=0.2, seed=1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        rirs = scene.simulate(method, **options)
+    return {key: np.array(ir.denormalized()) for key, ir in rirs.items()}, [w for w in caught if issubclass(w.category, SceneCheckWarning)]
+
+
+def test_simulate_without_check_is_unchanged_and_with_check_only_warns():
+    scene = shoebox(receivers=[RECEIVER, (4.0, 3.0, 0.05)])
+    default, none = simulated(scene)
+    unchecked, none_either = simulated(scene, check=False)
+    checked, found = simulated(scene, check=True)
+    assert not none and not none_either
+    assert default.keys() == unchecked.keys() == checked.keys()
+    assert all(np.array_equal(default[k], unchecked[k]) and np.array_equal(default[k], checked[k]) for k in default)
+    assert [str(w.message) for w in found] == [issue.message for issue in check_scene(scene, warn=False)]

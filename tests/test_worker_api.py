@@ -159,6 +159,39 @@ def test_room_measures_are_the_simulations_volume_and_area():
     assert call("room_measures", Scene("empty")) == {"volume": None, "area": None}
 
 
+def test_check_scene_lists_the_issues_as_plain_data():
+    assert "check_scene" in api.__all__
+    material = AcousticMaterial("wall", [0.2] * 7)
+    scene = Scene("open")
+    scene.add_acoustic_objects(AcousticObjectsLibrary.shoebox_room(7, 5, 3, materials=material)[:5])
+    scene.add_receiver(Receiver("low", 4.0, 3.0, 0.05))
+    result = call("check_scene", scene)
+    assert [issue["kind"] for issue in result["issues"]] == ["open_edges", "near_surface"]
+    assert result == api.check_scene(scene)  # the payload survives the encoder unchanged
+    gap = result["issues"][0]
+    assert set(gap) == {"kind", "severity", "message", "count", "points", "polylines", "face_ids"}
+    assert gap["severity"] == "warning" and gap["count"] == 1 and len(gap["polylines"][0]) == 5
+    # building the room warns that the boundary does not close; the issues are not repeated as warnings
+    assert len(result["warnings"]) == 1 and "do not close a volume" in result["warnings"][0]
+    assert call("check_scene", scene, 0.01, True)["issues"][0]["kind"] == "open_edges"
+
+
+def test_simulate_passes_check_and_its_default_is_unchanged():
+    material = AcousticMaterial("wall", [0.2] * 7)
+    scene = Scene("room")
+    scene.add_acoustic_objects(AcousticObjectsLibrary.shoebox_room(7, 5, 3, materials=material))
+    scene.add_source(Source("s", 1.5, 1.5, 1.6))
+    scene.add_receiver(Receiver("low", 4.0, 3.0, 0.05))
+    settings = {"image_source_order": 1, "ray_tracing": False}
+    plain_run = call("simulate", scene, "mono", settings)
+    checked = call("simulate", scene, "mono", settings, None, True)
+    assert not any("closer than" in w for w in plain_run["warnings"])
+    assert any("closer than 0.1 m to a surface" in w for w in checked["warnings"])
+    (ir,) = plain_run["responses"]["mono"].values()
+    (checked_ir,) = checked["responses"]["mono"].values()
+    assert np.array_equal(ir.denormalized(), checked_ir.denormalized())
+
+
 # ---------------------------------------------------------------------------
 # Analysis, auralise, play, stop
 # ---------------------------------------------------------------------------
