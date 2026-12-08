@@ -7,6 +7,7 @@ tasks of a job are a list, and each process takes those no other took yet, as th
 
 from __future__ import annotations
 
+import numbers
 import os
 import pickle
 import shutil
@@ -16,6 +17,7 @@ import tempfile
 import time
 import warnings
 from pathlib import Path
+from typing import Optional
 
 __all__ = ["Pool", "can_start"]
 
@@ -56,6 +58,17 @@ def _physical_memory() -> int:
     return status.total
 
 
+def _max_processes(n_jobs: Optional[int]) -> Optional[int]:
+    """The processes a run of ``n_jobs`` may start beside the one that runs it, for :class:`Pool`: one fewer, the
+    process that runs it being one of them, as it is one of the cores in the pool's own count. None, no limit of the
+    caller's, is None."""
+    if n_jobs is None:
+        return None
+    if isinstance(n_jobs, bool) or not isinstance(n_jobs, numbers.Integral) or n_jobs < 1:
+        raise ValueError(f"n_jobs must be None or an int of 1 or more, not {n_jobs!r}")
+    return int(n_jobs) - 1
+
+
 class Pool:
     """The processes of one simulation, to be closed after it, as a ``with`` block does.
 
@@ -63,9 +76,15 @@ class Pool:
     as fit in half the machine's memory, which takes seconds, and then take the tasks of every later job. They do not
     outlive the pool, nor this process, however it ends; a cancelled job stops them. Once they failed, with a warning,
     or where they cannot start, the pool gives no work.
+
+    ``max_processes`` is the most it starts, whatever the cores and the memory allow: None for no limit of the
+    caller's, 0 for a pool that starts none and gives no work.
     """
 
-    def __init__(self):
+    def __init__(self, max_processes: Optional[int] = None):
+        if max_processes is not None and (isinstance(max_processes, bool) or not isinstance(max_processes, numbers.Integral) or max_processes < 0):
+            raise ValueError(f"max_processes must be None or a non-negative int, not {max_processes!r}")
+        self._max_processes = max_processes
         self._supervisor = None
         self._folder = None
         self._jobs = 0
@@ -85,11 +104,13 @@ class Pool:
     def work(self, job: dict, tasks: list):
         """Gives the processes ``tasks`` of ``job``, which they take in that order, and returns the work
         (:meth:`_Work.claim`, :meth:`_Work.results`), or None where they do not run."""
-        if not self._usable or not tasks or not can_start():
+        if not self._usable or not tasks or self._max_processes == 0 or not can_start():
             return None
         try:
             if self._supervisor is None:
                 processes = min(len(tasks), (os.cpu_count() or 1) - 1, int(_physical_memory() // 2 // _PROCESS_MEMORY))
+                if self._max_processes is not None:
+                    processes = min(processes, self._max_processes)
                 if processes < 1:
                     return None
                 self._start(processes)

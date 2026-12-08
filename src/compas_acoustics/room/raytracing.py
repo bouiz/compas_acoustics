@@ -54,6 +54,7 @@ from .geometry import SYNTHESIS_BANDS
 from .geometry import RoomGeometry
 from .geometry import pra_state
 from .processes import Pool
+from .processes import _max_processes
 from .search import search_source
 from .search import searched_sources
 from .search import take_search
@@ -232,6 +233,7 @@ def ray_traced_run(
     directions: Optional[Sequence[np.ndarray]] = None,
     searched: Optional[pra.Room] = None,
     pool: Optional[Pool] = None,
+    n_jobs: Optional[int] = None,
 ) -> RayTracedRun:
     """Monaural responses of every source at every microphone from one image source search and one ray trace.
 
@@ -245,8 +247,11 @@ def ray_traced_run(
 
     The rays are traced in parts, and the parts and the searches run in processes where they would take long here,
     with the same result (:func:`_searched_and_traced`): those of ``pool``, which the runs of one simulation share,
-    or of a pool of this run alone.
+    or of a pool of this run alone. ``n_jobs`` is the most processes the run uses, this one counted: None leaves the
+    count to the pool (one fewer than the cores beside this one, as memory allows), 1 runs it all here, and a
+    ``pool`` that is given keeps its own limit.
     """
+    max_processes = _max_processes(n_jobs)
     # from the seed to the last draw of the tail's noise
     with pra_state():
         room, duration, unit = _traced_room(
@@ -258,7 +263,7 @@ def ray_traced_run(
         if searched is not None:
             take_search(room, searched_sources(searched))
         job = _job(room, geometry, max_order, air_absorption, air, microphones, seed)
-        with Pool() if pool is None else nullcontext(pool) as processes:
+        with Pool(max_processes) if pool is None else nullcontext(pool) as processes:
             totals = _searched_and_traced(room, job, searched is None, processes)
         room.rt_directional_responses = [{"response": np.ones(1), "is_impulse_response": False} for _ in range(n_mics)]
         room.rt_histograms = [[per_source[m] for per_source in totals] for m in range(n_mics)]
@@ -539,6 +544,7 @@ def directional_histograms(
     air_absorption: bool = True,
     seed: Optional[int] = None,
     air=None,
+    n_jobs: Optional[int] = None,
 ) -> List[List[DirectionalHistogram]]:
     """Ray-traced energy per direction of arrival, ``[mic][source]``.
 
@@ -546,14 +552,15 @@ def directional_histograms(
     every detected ray is binned by the direction nearest its last leg. ``directions`` holds one ``(n, 3)`` array of
     unit vectors in room coordinates per microphone; the other arguments and the rays are those of
     :func:`ray_traced_run`, so order ``max_order`` is in the bins and in the image sources. Air absorption is applied
-    per band over each bin's travel distance.
+    per band over each bin's travel distance. ``n_jobs`` as :func:`ray_traced_run`'s.
     """
+    max_processes = _max_processes(n_jobs)
     # from the seed to the last ray
     with pra_state():
         room, duration, unit = _traced_room(
             geometry, sources, mic_positions, fs, directions, max_order, duration, n_rays, receiver_radius, energy_threshold, air_absorption, seed, air
         )
         microphones = [(room.mic_array.R[:, m], d) for m, d in enumerate(unit)]
-        with Pool() as pool:
+        with Pool(max_processes) as pool:
             totals = _searched_and_traced(room, _job(room, geometry, max_order, air_absorption, air, microphones, seed), False, pool)
     return [[_directional_histogram(room, per_source[m], d, duration, air_absorption) for per_source in totals] for m, d in enumerate(unit)]

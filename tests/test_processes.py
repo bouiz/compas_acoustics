@@ -60,9 +60,11 @@ def run(order=2, duration=0.4, **kwargs):
     )
 
 
-def histograms():
+def histograms(**kwargs):
     s = scene()
-    return directional_histograms(RoomGeometry.from_scene(s), [source_to_pra(x) for x in s.sources], MICS, FS, DIRECTIONS, max_order=2, duration=0.4, n_rays=2000, seed=3)
+    return directional_histograms(
+        RoomGeometry.from_scene(s), [source_to_pra(x) for x in s.sources], MICS, FS, DIRECTIONS, max_order=2, duration=0.4, n_rays=2000, seed=3, **kwargs
+    )
 
 
 def assert_same(found, expected):
@@ -89,6 +91,28 @@ def given(monkeypatch):
     tasks, work = [], processes.Pool.work
     monkeypatch.setattr(processes.Pool, "work", lambda pool, job, some: tasks.append(list(some)) or work(pool, job, some))
     return tasks
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """How many processes every pool that started was told to start."""
+    counts, start = [], processes.Pool._start
+    monkeypatch.setattr(processes.Pool, "_start", lambda pool, n: counts.append(n) or start(pool, n))
+    return counts
+
+
+@pytest.fixture
+def limits(monkeypatch):
+    """The ``max_processes`` of every pool made."""
+    made, init = [], processes.Pool.__init__
+    monkeypatch.setattr(processes.Pool, "__init__", lambda pool, max_processes=None: made.append(max_processes) or init(pool, max_processes))
+    return made
+
+
+def mono_scene():
+    s = scene()
+    s.add_receiver(Receiver("rec", 5.5, 2.4, 1.2))
+    return s
 
 
 def gone(pid, seconds=5.0):
@@ -371,3 +395,108 @@ def test_a_script_without_a_main_guard_runs_once(tmp_path):
     done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ["started", "done"]
+
+
+@pytest.mark.parametrize("n_jobs, processes_started", [(None, 4), (1, 0), (2, 1), (4, 3), (9, 4)])
+def test_n_jobs_is_the_most_processes_of_a_run_this_one_counted(monkeypatch, in_processes, started, n_jobs, processes_started):
+    """On five cores, where the pool starts four by itself: the same run, bit for bit, at every value."""
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", 1e9)
+    alone, alone_histograms = run(), histograms()
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        assert_same(run(n_jobs=n_jobs), alone)
+        for found, expected in zip(histograms(n_jobs=n_jobs), alone_histograms):
+            for a, b in zip(found, expected):
+                assert np.array_equal(a.energy, b.energy)
+    assert started == ([processes_started] * 2 if processes_started else [])
+
+
+def test_one_job_starts_no_process(monkeypatch, in_processes):
+    monkeypatch.setattr(processes.subprocess, "Popen", lambda *args, **kwargs: pytest.fail("process started"))
+    run(n_jobs=1)
+    histograms(n_jobs=1)
+    with processes.Pool(max_processes=0) as pool:
+        assert pool.work({}, [("part", 0, 0)]) is None and not pool.started
+
+
+def test_a_pool_given_to_a_run_keeps_its_own_limit(monkeypatch, in_processes, started):
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 5)
+    with processes.Pool(max_processes=1) as pool:
+        run(pool=pool, n_jobs=4)
+    assert started == [1]
+
+
+@pytest.mark.parametrize("n_jobs", [0, -1, 1.5, True, "2"])
+def test_n_jobs_is_none_or_a_positive_int(n_jobs):
+    for made in (Mono, run, histograms):
+        with pytest.raises(ValueError, match="n_jobs must be None or an int of 1 or more"):
+            made(n_jobs=n_jobs)
+
+
+@pytest.mark.parametrize("n_jobs", [0, -1, 1.5, True, "2"])
+def test_the_hybrid_methods_refuse_an_n_jobs_that_is_not_none_or_a_positive_int(n_jobs):
+    pytest.importorskip("pyFDN")
+    from compas_acoustics.simulation_methods import Ambisonics
+    from compas_acoustics.simulation_methods import Binaural
+
+    for made in (Binaural, Ambisonics):
+        with pytest.raises(ValueError, match="n_jobs must be None or an int of 1 or more"):
+            made(n_jobs=n_jobs)
+
+
+@pytest.mark.parametrize("max_processes", [-1, 1.5, True])
+def test_max_processes_is_none_or_a_non_negative_int(max_processes):
+    with pytest.raises(ValueError, match="max_processes must be None or a non-negative int"):
+        processes.Pool(max_processes=max_processes)
+
+
+@pytest.mark.parametrize("n_jobs", [None, 1, 3])
+def test_mono_gives_its_pool_n_jobs_and_its_responses_do_not_depend_on_it(monkeypatch, limits, n_jobs):
+    s = mono_scene()
+    method = dict(image_source_order=2, n_rays=2000, duration=0.4)
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", 1e9)
+    alone = s.simulate(Mono(**method))
+    del limits[:]
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 5)
+    found = s.simulate(Mono(**method, n_jobs=n_jobs))
+    assert limits == [None if n_jobs is None else n_jobs - 1]
+    for key, ir in found.items():
+        assert np.array_equal(ir.ir, alone[key].ir)
+        # not a setting of the response, which is the same at every value
+        assert ir.generation == alone[key].generation and "n_jobs" not in ir.generation
+
+
+def test_the_worker_takes_n_jobs_as_a_setting(limits):
+    from compas_acoustics.worker import api
+
+    settings = dict(image_source_order=1, n_rays=500, duration=0.2)
+    api.simulate(mono_scene(), "mono", dict(settings, n_jobs=1))
+    api.simulate(mono_scene(), "mono", settings)
+    assert limits == [0, None]
+
+
+def test_the_hybrid_methods_give_n_jobs_to_every_trace_they_make(limits):
+    """The reference they run, and the directional histograms of a reference they are given."""
+    pytest.importorskip("pyFDN")
+    from compas_acoustics.simulation_methods import Ambisonics
+
+    s = mono_scene()
+    settings = dict(image_source_order=1, n_rays=500, seed=3)
+    s.simulate(Ambisonics(duration=0.3, n_jobs=3, **settings))
+    assert limits and set(limits) == {2}
+    del limits[:]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        reference = s.simulate(Mono(image_source_order=1, n_rays=500, duration=0.4, seed=3))
+        del limits[:]
+        found = s.simulate(Ambisonics(reference, late_envelope="directional", duration=0.3, n_jobs=3, **settings))
+        assert limits == [2]
+        del limits[:]
+        default = s.simulate(Ambisonics(reference, late_envelope="directional", duration=0.3, **settings))
+    assert limits == [None]
+    for key, ir in found.items():
+        assert np.array_equal(ir.ir, default[key].ir)
+        assert ir.generation == default[key].generation
