@@ -57,7 +57,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * Changed the estimate of the image source search time and its warning: `simulation_methods.image_source_search_seconds(n_faces, order, n_receivers=1)` is per source, in proportion to the receivers, and grows by about `n_faces / 1.9` per order (it was `n_faces / 2.2`, for one receiver, and several times too low for rooms of many faces); the warning says so and names hours above one hour.
 
-* Changed the `Analyser` to give the same results 5 to 25 times faster: each octave band is filtered only until its filter has rung out after the last non-zero sample (the rest is below 1e-30 of its energy, and was arithmetic on subnormal numbers), the zero-phase bands are kept for the analyser's lifetime (cleared when the response or the rate changes), and the STI takes the analyser's octave bank, the same as pyrato's, with one complex exponential per modulation frequency for all bands. One filter bank is designed per rate, in place of eight.
+* Changed the `Analyser` to give the same results 3 to 5 times faster: each octave band is filtered only until its filter has rung out after the last non-zero sample (the rest is below 1e-30 of its energy, and was arithmetic on subnormal numbers), the zero-phase bands are kept for the analyser's lifetime (cleared when the response or the rate changes), and the STI takes the analyser's octave bank, the same as pyrato's, with one complex exponential per modulation frequency for all bands. One filter bank is designed per rate, in place of eight.
 
 ### Fixed
 
