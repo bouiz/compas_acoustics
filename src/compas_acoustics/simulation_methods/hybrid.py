@@ -29,6 +29,7 @@ from compas_acoustics.hybrid.bands import N_BANDS
 from compas_acoustics.hybrid.binaural import DEFAULT_HRTF
 from compas_acoustics.hybrid.binaural import HrtfSet
 from compas_acoustics.hybrid.binaural import render_binaural
+from compas_acoustics.hybrid.diffraction import _keep_selection
 from compas_acoustics.hybrid.early import ImageSourceSet
 from compas_acoustics.hybrid.early import image_sources
 from compas_acoustics.hybrid.envelope import histogram_rays
@@ -215,6 +216,7 @@ class _HybridMethod(SimulationMethod):
         self.reference_rirs = references
 
         geometry = self._target_geometry(geometry, air_absorption, air)
+        _keep_selection(context.geometry, geometry)  # the same faces under other materials: set_diffraction_edges holds
         jobs.progress("image sources")
         room, damping, scattered = self._searched_room(geometry, context, air, run)
         speed_of_sound = float(room.c)

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added `set_diffraction_edges` and `clear_diffraction_edges` to `compas_acoustics.hybrid.diffraction`: a room geometry diffracts at a chosen subset of its `diffraction_edges` (none for an empty list), in `Binaural`, `Ambisonics` and the diffracted paths. Without a selection nothing changes.
+
 ### Changed
 
 * The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.

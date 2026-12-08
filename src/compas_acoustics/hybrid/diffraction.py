@@ -3,7 +3,8 @@
 The geometry is here: which edges diffract (:func:`diffraction_edges`: the free edges of closed convex and planar
 obstacles and, on a closed boundary, every room edge opening wider than pi), what blocks a path (:class:`Occluders`) and
 the path over an edge (:func:`wedge_path`); the filters are in :mod:`~compas_acoustics.hybrid.udfa` and
-:mod:`~compas_acoustics.hybrid.btms`. :func:`diffraction_paths` renders first order by UDFA (Kirsch and Ewert 2023), an
+:mod:`~compas_acoustics.hybrid.btms`. :func:`set_diffraction_edges` keeps a chosen subset of the edges.
+:func:`diffraction_paths` renders first order by UDFA (Kirsch and Ewert 2023), an
 object being the sum of its edges' paths (Sec. VI); the three-sided barrier of Kirsch and Ewert (2024, Sec. 3.3) is
 defined for an infinite double edge and is not used. :func:`btms_paths` renders first order by BTMS and, on the direct
 path, second order. With ``max_order >= 1`` a first-order path may have one enclosure reflection before or after the
@@ -550,8 +551,99 @@ def enclosure_edges(geometry: RoomGeometry) -> list[Edge]:
 
 def diffraction_edges(geometry: RoomGeometry) -> list[Edge]:
     """Every diffracting edge: the obstacles' (:func:`obstacle_edges`), then the room boundary's
-    (:func:`enclosure_edges`)."""
+    (:func:`enclosure_edges`). After :func:`set_diffraction_edges`, the selected ones only."""
+    selected = _SELECTED.get(geometry)
+    if selected is not None:
+        return list(selected)
     return obstacle_edges(geometry) + enclosure_edges(geometry)
+
+
+def _edge_key(e: Edge) -> tuple:
+    """An edge by value: two detections of one geometry give equal keys (:class:`Edge` holds arrays, so no ``==``)."""
+    vectors = tuple(tuple(v.tolist()) for v in (e.start, e.end, e.face_a, e.face_b))
+    return (*vectors, float(e.theta_w), e.faces, e.component, e.regions)
+
+
+def set_diffraction_edges(geometry: RoomGeometry, edges: list[Edge]) -> None:
+    """Let ``geometry`` diffract at ``edges`` only.
+
+    :func:`diffraction_edges` then returns these, in the order it detects them, and the diffracted paths
+    (:func:`diffraction_paths`, :func:`btms_paths`) use no other edge; their ``edge`` indexes that list.
+    The selection belongs to this geometry object and lasts as long as it does, or until
+    :func:`clear_diffraction_edges`. The hybrid methods keep it for their own copy of ``context.geometry``. Set it
+    before a run, not during one.
+
+    :meth:`~compas_acoustics.Scene.simulate` builds a new geometry at every call, which has no selection. To simulate
+    with one, build the context and call the method's ``compute`` with it, as below; ``compute`` returns the responses
+    without storing them on the scene.
+
+    Parameters
+    ----------
+    geometry : :class:`~compas_acoustics.room.geometry.RoomGeometry`
+    edges : list of :class:`Edge`
+        Any of the edges :func:`diffraction_edges` returns for ``geometry`` without a selection; an empty list for no
+        diffraction.
+
+    Raises
+    ------
+    TypeError
+        If an item is not an :class:`Edge`.
+    ValueError
+        If an edge is not one of the geometry's.
+
+    Examples
+    --------
+    >>> from compas.datastructures import Mesh
+    >>> from compas_acoustics import AcousticMaterial, AcousticObject, AcousticObjectsLibrary, Receiver, Scene, Source
+    >>> from compas_acoustics.simulation_methods import Ambisonics, SimulationContext
+    >>> wall = AcousticMaterial("wall", 0.2, 0.1)
+    >>> scene = Scene("panel")
+    >>> scene.add_acoustic_objects(AcousticObjectsLibrary.shoebox_room(10, 8, 4, materials=wall))
+    >>> panel = Mesh.from_vertices_and_faces([[5, 3, 0.5], [5, 5, 0.5], [5, 5, 2.5], [5, 3, 2.5]], [[0, 1, 2, 3]])
+    >>> scene.add_acoustic_object(AcousticObject(panel, wall, name="panel", role="obstacle"))
+    >>> scene.add_source(Source("source", 2.0, 4.0, 1.5))
+    >>> scene.add_receiver(Receiver("receiver", 8.0, 4.0, 1.5))
+    >>> context = SimulationContext.from_scene(scene)
+    >>> edges = diffraction_edges(context.geometry)
+    >>> len(edges)
+    4
+    >>> set_diffraction_edges(context.geometry, edges[:1])
+    >>> len(diffraction_edges(context.geometry))
+    1
+    >>> rirs = Ambisonics(tail="eyring", diffraction=True, image_source_order=1, duration=0.2).compute(context)
+    """
+    edges = list(edges)
+    if not all(isinstance(e, Edge) for e in edges):
+        raise TypeError("set_diffraction_edges takes Edge objects, as diffraction_edges returns them")
+    detected = obstacle_edges(geometry) + enclosure_edges(geometry)
+    keys = [_edge_key(e) for e in detected]
+    known = set(keys)
+    foreign = [e for e in edges if _edge_key(e) not in known]
+    if foreign:
+        raise ValueError(
+            f"{len(foreign)} of the {len(edges)} edges are not edges of this geometry, the first from {foreign[0].start.tolist()} "
+            f"to {foreign[0].end.tolist()}: select from diffraction_edges of the same geometry, without a selection"
+        )
+    wanted = {_edge_key(e) for e in edges}
+    selected = tuple(e for e, key in zip(detected, keys) if key in wanted)
+    with _PARTS_LOCK:
+        _SELECTED[geometry] = selected
+        _PARTS.pop(geometry, None)
+
+
+def clear_diffraction_edges(geometry: RoomGeometry) -> None:
+    """Drop the selection of :func:`set_diffraction_edges`: ``geometry`` diffracts at every edge again."""
+    with _PARTS_LOCK:
+        _SELECTED.pop(geometry, None)
+        _PARTS.pop(geometry, None)
+
+
+def _keep_selection(geometry: RoomGeometry, copy: RoomGeometry) -> None:
+    """Give ``copy``, a new geometry with the faces of ``geometry`` and other materials, its edge selection."""
+    with _PARTS_LOCK:
+        selected = _SELECTED.get(geometry)
+        if selected is not None:
+            _SELECTED[copy] = selected
 
 
 @dataclass(frozen=True)
@@ -677,6 +769,7 @@ def _clear(occ: Occluders, points: list[np.ndarray], on: list[frozenset[int]]) -
 
 
 _PARTS: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
+_SELECTED: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()  # set_diffraction_edges
 _PARTS_LOCK = threading.Lock()
 
 
