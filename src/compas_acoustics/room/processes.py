@@ -150,16 +150,24 @@ class _Work:
             return True
         return False
 
-    def results(self):
+    def results(self, on_done=None):
         """Waits for the processes and returns an iterator of the results in the order of the tasks, None for those
-        claimed here; or None, with a warning, if the processes failed. A cancelled job stops the wait."""
+        claimed here; or None, with a warning, if the processes failed. A cancelled job stops the wait.
+
+        ``on_done(indices)``, if given, is called on this thread with the set of the tasks done, those claimed here
+        included, whenever it grew, last with every task; what it raises stops the wait as a cancel does.
+        """
         from compas_acoustics.worker import jobs
 
         supervisor, top = self._pool._supervisor, self._pool._folder
-        waited = [os.path.join(self._folder, f"result{i}") for i in range(self._n_tasks) if i not in self._here]
+        waited = {i: os.path.join(self._folder, f"result{i}") for i in range(self._n_tasks) if i not in self._here}
+        reported = None
         while True:
             jobs.check()
-            waited = [path for path in waited if not os.path.exists(path)]
+            waited = {i: path for i, path in waited.items() if not os.path.exists(path)}
+            if on_done is not None and len(waited) != reported:
+                reported = len(waited)
+                on_done(set(range(self._n_tasks)).difference(waited))
             if not waited:
                 return self._loaded()
             if supervisor.poll() is not None:

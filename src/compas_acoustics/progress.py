@@ -4,7 +4,9 @@ The computations report their stages as they go (:func:`compas_acoustics.worker.
 sends to Grasshopper. Inside :func:`reporting` every report of the calling thread also calls a function of yours
 with ``(stage, done, of)``; raise from it, for instance :class:`Cancelled`, to stop the computation at that point.
 Reports are per thread, so an application that runs several simulations in threads follows each one on its own.
-Outside the block nothing changes.
+Outside the block nothing changes. With ``reporting(callback, detail=True)`` the callback also gets finer counts:
+the parts of the rays traced and the sources searched, and the steps of the hybrid's pairs (see
+:func:`compas_acoustics.worker.jobs.detail`).
 
 Examples
 --------
