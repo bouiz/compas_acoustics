@@ -67,14 +67,15 @@ def render_groups(monos: np.ndarray, groups: np.ndarray, hrtf: HrtfSet, n_sample
     return out
 
 
-def render_binaural(core: HybridCore, hrtf: HrtfSet) -> HybridResult:
+def render_binaural(core: HybridCore, hrtf: HrtfSet, *, smooth_diffraction: bool = False) -> HybridResult:
     """A :class:`~compas_acoustics.hybrid.synthesis.HybridCore` at the two ears, (n, 2).
 
     Every image, diffracted path and BTMS contribution goes through the HRIR measured nearest its direction, the paths
     sharing an HRIR summed first. Line ``i``, after the late envelope
     (:meth:`~compas_acoustics.hybrid.synthesis.HybridCore.shaped_lines`, fitted against the paths' omnidirectional
     sum) and over ``sqrt(N)`` (the W row of the ambisonic output matrix), goes through the HRIR nearest
-    ``core.line_directions[i]``.
+    ``core.line_directions[i]``. ``smooth_diffraction`` is
+    :func:`~compas_acoustics.hybrid.diffraction.encode_diffraction`'s ``smooth``.
     """
     if hrtf.sampling_rate != int(core.fs):
         raise ValueError(f"the HRTF set has sample rate {hrtf.sampling_rate}; the response has {core.fs}")
@@ -90,7 +91,7 @@ def render_binaural(core: HybridCore, hrtf: HrtfSet) -> HybridResult:
         # channel 0 is W, the omnidirectional early field the late envelope compares the lines with; then one per HRIR
         channels = render_images(images, np.hstack([np.ones((i, 1)), onehot[:i]]), n) if i else np.zeros((n, 1 + groups.size))
         if paths:
-            channels = channels + encode_diffraction(paths, 0, n, core.fs, extra_weights=onehot[i:j])
+            channels = channels + encode_diffraction(paths, 0, n, core.fs, extra_weights=onehot[i:j], smooth=smooth_diffraction)
         if contributions:
             channels = channels + encode_btms(contributions, 0, n, core.fs, extra_weights=onehot[j:])
         early_w, early = channels[:, 0], render_groups(channels[:, 1:], groups, hrtf, n)

@@ -362,14 +362,14 @@ def flat(f):
     return np.ones(np.shape(f), dtype=complex)
 
 
-def test_a_flat_path_renders_like_an_image_source():
-    # the diffracted paths' band magnitude is interpolated from the smooth knots (render_transfers(smooth=True)),
-    # the image sources' is evaluated on every bin: the two agree to the knots' interpolation error, near -100 dB
+def test_a_flat_path_renders_exactly_like_an_image_source():
     doa, d, g = np.array([1.0, -2.0, 0.5]), 3.7, np.linspace(0.9, 0.5, 8)
     path = DiffractionPath(d / C, d, doa, g, flat, 0, "view", 0)
     iss = ImageSourceSet(delay=np.array([d / C]), gain=(g / (4 * np.pi * d))[None, :], doa=pf.Coordinates(*doa), order=np.array([0]), bands=BANDS.copy(), fs=FS)
     expected = encode(iss, 2, 4096)
-    np.testing.assert_allclose(encode_diffraction([path], 2, 4096, FS), expected, atol=1e-5 * np.abs(expected).max())
+    np.testing.assert_allclose(encode_diffraction([path], 2, 4096, FS), expected, atol=1e-14)
+    # smooth: the band magnitude is interpolated from the knots, so the two agree to that error, near -100 dB
+    np.testing.assert_allclose(encode_diffraction([path], 2, 4096, FS, smooth=True), expected, atol=1e-5 * np.abs(expected).max())
 
 
 def test_smooth_rendering_matches_every_bin_for_udfa_paths():

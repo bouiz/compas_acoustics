@@ -323,6 +323,27 @@ def test_conflicting_settings_raise_at_construction(kwargs):
         Ambisonics(**kwargs)
 
 
+def test_smooth_diffraction_is_opt_in_and_changes_only_the_diffracted_paths():
+    scene = l_room()
+    kwargs = dict(tail="eyring", normalization="N3D", diffraction=True, seed=1, **FAST)
+    default, explicit, smooth = Ambisonics(**kwargs), Ambisonics(smooth_diffraction=False, **kwargs), Ambisonics(smooth_diffraction=True, **kwargs)
+    assert default.smooth_diffraction is False
+    for method in (default, explicit, smooth):
+        scene.simulate(method)
+    (default,), (explicit,), (smooth,) = default.results.values(), explicit.results.values(), smooth.results.values()
+    np.testing.assert_array_equal(explicit.rir, default.rir)
+    np.testing.assert_array_equal(smooth.late, default.late)
+    difference = smooth.early - default.early
+    assert np.any(difference != 0.0)
+    assert 10 * np.log10(np.sum(difference**2) / np.sum(default.early**2)) < -90.0
+    # without diffracted paths the option changes nothing
+    kwargs["diffraction"] = False
+    off, off_smooth = Ambisonics(**kwargs), Ambisonics(smooth_diffraction=True, **kwargs)
+    scene.simulate(off)
+    scene.simulate(off_smooth)
+    np.testing.assert_array_equal(next(iter(off_smooth.results.values())).rir, next(iter(off.results.values())).rir)
+
+
 def test_diffraction_true_is_udfa():
     assert Ambisonics(diffraction=True).diffraction == "udfa"
     assert Ambisonics(diffraction=False).diffraction is None

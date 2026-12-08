@@ -770,7 +770,14 @@ def _encode(items, sh_order: int, n_samples: int, normalization: str, extra_weig
 
 
 def encode_diffraction(
-    paths: list[DiffractionPath], sh_order: int, n_samples: int, fs: float, *, normalization: str = "NM", extra_weights: np.ndarray | None = None
+    paths: list[DiffractionPath],
+    sh_order: int,
+    n_samples: int,
+    fs: float,
+    *,
+    normalization: str = "NM",
+    extra_weights: np.ndarray | None = None,
+    smooth: bool = False,
 ) -> np.ndarray:
     """Encode diffracted paths at their arrival directions, as :func:`~compas_acoustics.hybrid.early.encode` does
     images.
@@ -778,12 +785,15 @@ def encode_diffraction(
     ``extra_weights`` (M, K) adds K channels after the ambisonic ones, as
     :func:`~compas_acoustics.hybrid.early.encode`'s does: each path's transfer function is evaluated once for all of
     them.
+
+    ``smooth`` evaluates each path's transfer on the knots of
+    :func:`~compas_acoustics.hybrid.early.render_transfers` instead of on every FFT bin: several times faster, and
+    equal to about -100 dB. UDFA's transfers are low-passes without a delay of their own, which is what it needs.
     """
 
     def render(weights):
         gains = np.array([p.band_gain / (4.0 * np.pi * p.distance) for p in paths])
-        # UDFA's transfers are low-passes without a delay of their own: evaluated on the smooth knots
-        return render_transfers(np.array([p.delay for p in paths]), [p.transfer for p in paths], gains, weights, BANDS, fs, n_samples, smooth=True)
+        return render_transfers(np.array([p.delay for p in paths]), [p.transfer for p in paths], gains, weights, BANDS, fs, n_samples, smooth=smooth)
 
     return _encode(paths, sh_order, n_samples, normalization, extra_weights, render)
 

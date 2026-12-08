@@ -121,6 +121,7 @@ class _HybridMethod(SimulationMethod):
         normalize=True,
         air=None,
         scattering=False,
+        smooth_diffraction=False,
     ):
         if tail is not None and tail not in TAILS:
             raise ValueError(f"tail must be None or one of {TAILS}, not {tail!r}")
@@ -178,6 +179,7 @@ class _HybridMethod(SimulationMethod):
             )
         self.n_rays = n_rays
         self.diffraction = model
+        self.smooth_diffraction = bool(smooth_diffraction)
         self.air_absorption = air_absorption
         self.seed = _seed(seed)
         self.normalize = normalize
@@ -582,6 +584,10 @@ _ENGINE_PARAMETERS = """
     diffraction : {False, True, "udfa", "btms"}, default=False
         Edge diffraction around obstacles and at room edges wider than 180 deg: ``True`` or ``"udfa"`` (Kirsch and
         Ewert 2023), or ``"btms"``, the BTMS model (Svensson et al. 1999), far slower.
+    smooth_diffraction : bool, default=False
+        Render the UDFA paths several times faster: each path's transfer is evaluated on 2048 log-spaced
+        frequencies and interpolated onto the FFT bins, its delay still exact per bin. The early part then differs
+        from the default's by about -100 dB. Without UDFA paths it changes nothing.
     air_absorption : bool, optional
         On the image sources and diffracted paths. Default the reference's setting, or True; it must agree with the
         reference's, since the early field and the decay target share it.
@@ -674,6 +680,7 @@ class Binaural(_HybridMethod):
         normalize=True,
         air=None,
         scattering=False,
+        smooth_diffraction=False,
     ):
         hrtf = "ku100" if hrtf is None else hrtf
         if hrtf != "ku100" and not Path(hrtf).is_file():
@@ -695,6 +702,7 @@ class Binaural(_HybridMethod):
             normalize=normalize,
             air=air,
             scattering=scattering,
+            smooth_diffraction=smooth_diffraction,
         )
         self.hrtf = hrtf
         self._hrtf_set = None
@@ -706,7 +714,7 @@ class Binaural(_HybridMethod):
         with _HRTF_LOCK:
             if self._hrtf_loaded != (path, int(core.fs)):
                 self._hrtf_set, self._hrtf_loaded = HrtfSet.from_sofa(path, int(core.fs)), (path, int(core.fs))
-        result = render_binaural(core, self._hrtf_set)
+        result = render_binaural(core, self._hrtf_set, smooth_diffraction=self.smooth_diffraction)
         return result, ImpulseResponse(
             name=key, source=source, receiver=receiver, ir=result.rir, sampling_rate=int(core.fs), normalized=self.normalize, generation=dict(generation, hrtf=path.name)
         )
@@ -769,6 +777,7 @@ class Ambisonics(_HybridMethod):
         normalize=True,
         air=None,
         scattering=False,
+        smooth_diffraction=False,
     ):
         if normalization not in ("SN3D", "N3D"):
             raise ValueError(f"normalization must be 'SN3D' or 'N3D', not {normalization!r}")
@@ -791,6 +800,7 @@ class Ambisonics(_HybridMethod):
             normalize=normalize,
             air=air,
             scattering=scattering,
+            smooth_diffraction=smooth_diffraction,
         )
         self.sh_order = int(sh_order)
         self.normalization = normalization
@@ -801,7 +811,7 @@ class Ambisonics(_HybridMethod):
         return default_num_delays(self.sh_order)
 
     def _response(self, core, key, source, receiver, generation):
-        result = render_ambisonics(core, self.sh_order, self.normalization)
+        result = render_ambisonics(core, self.sh_order, self.normalization, smooth_diffraction=self.smooth_diffraction)
         return result, ImpulseResponse(
             name=key,
             source=source,

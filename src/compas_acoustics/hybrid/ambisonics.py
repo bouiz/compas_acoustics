@@ -24,12 +24,13 @@ from .synthesis import HybridResult
 __all__ = ["render_ambisonics", "ambisonic_output_matrix", "default_num_delays"]
 
 
-def render_ambisonics(core: HybridCore, sh_order: int = 1, normalization: Literal["SN3D", "N3D"] = "SN3D") -> HybridResult:
+def render_ambisonics(core: HybridCore, sh_order: int = 1, normalization: Literal["SN3D", "N3D"] = "SN3D", *, smooth_diffraction: bool = False) -> HybridResult:
     """The core as an ambisonic response, ACN channels at ``sh_order``.
 
     Every early path is encoded at its direction and every line projected through the output matrix
     (:func:`ambisonic_output_matrix`). Everything is computed in N3D; ``normalization`` sets the output, SN3D
     (AmbiX) or N3D, both with W = 1 for a unit plane wave. An order the core's grid cannot carry raises.
+    ``smooth_diffraction`` is :func:`~compas_acoustics.hybrid.diffraction.encode_diffraction`'s ``smooth``.
     """
     if normalization not in ("SN3D", "N3D"):
         raise ValueError(f"normalization must be 'SN3D' or 'N3D', not {normalization!r}")
@@ -37,7 +38,7 @@ def render_ambisonics(core: HybridCore, sh_order: int = 1, normalization: Litera
     n = core.n_samples
     early = encode(core.images, sh_order, n)
     if core.diffraction_paths:
-        early = early + encode_diffraction(list(core.diffraction_paths), sh_order, n, core.fs)
+        early = early + encode_diffraction(list(core.diffraction_paths), sh_order, n, core.fs, smooth=smooth_diffraction)
     if core.btms_contributions:
         early = early + encode_btms(list(core.btms_contributions), sh_order, n, core.fs)
     lines = core.shaped_lines(early[:, 0])

@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Added a Contributing page to the Developer Guide: it shows `CONTRIBUTING.md`, so GitHub and the documentation have one text.
 * Added `tail="target"` and `target_rt` to `Binaural` and `Ambisonics`: a given reverberation time per octave band, one value or eight, with every surface of the early field at the absorption that gives it by Eyring (`compas_acoustics.room.diffuse.eyring_absorption`, `RoomTarget.from_rt`).
 * Added the `target` tail and the `target_rt` input to Simulate Binaural and Simulate Ambisonics.
+* Added `smooth_diffraction` to `Binaural` and `Ambisonics` (default False, the responses as before): with True the UDFA diffracted paths render 6-15x faster. Each path's transfer and band magnitude are evaluated on 2048 geometric knots and interpolated onto the FFT bins (`render_transfers(..., smooth=True)`, `encode_diffraction(..., smooth=True)`), and the delay's phase is built from two short tables. The encoded early part changes by about -100 dB.
 
 ### Changed
 
@@ -52,8 +53,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Changed Cancel to stop a simulation sooner: a run that waits for another simulation's image source search and ray trace stops at once (`compas_acoustics.room.geometry.pra_state`), where it waited for that simulation to end, and a run that traces or searches in its own process starts no further part of the trace and no further source's search, where it finished the trace.
 
 * Changed the estimate of the image source search time and its warning: `simulation_methods.image_source_search_seconds(n_faces, order, n_receivers=1)` is per source, in proportion to the receivers, and grows by about `n_faces / 1.9` per order (it was `n_faces / 2.2`, for one receiver, and several times too low for rooms of many faces); the warning says so and names hours above one hour.
-
-* The diffracted paths of the hybrid render 6-15x faster: `render_transfers(..., smooth=True)`, which `encode_diffraction` uses, evaluates each UDFA path's transfer and band magnitude on 2048 geometric knots and interpolates them onto the FFT bins, and builds the delay's phase from two short tables. The encoded early part changes by about -100 dB.
 
 ### Fixed
 
