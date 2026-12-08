@@ -546,7 +546,11 @@ class RayField(_PackageDtype, Data):
         if scattered_color is None:
             scattered_color = Color.red()
 
+        # compas_viewer's Viewer is a singleton: a second display gets the first one's viewer, with its objects, back.
+        # The viewer builds its buffers when it shows, so the removals need no rebuild.
         viewer = Viewer()
+        for sceneobject in list(viewer.scene.root.children):
+            viewer.scene.remove(sceneobject, rebuild_buffers=False)
 
         if scene is not None:
             self._add_scene_to_viewer(viewer, scene)
@@ -579,10 +583,10 @@ class RayField(_PackageDtype, Data):
             viewer.scene.add(acoustic_object.acoustic_geometry, name=acoustic_object.name, opacity=0.5)
 
         for source in scene.sources:
-            viewer.scene.add(Point(*source.position), name=source.name, pointcolor=Color.green(), pointsize=10)
+            viewer.scene.add(Point(*source.position), name=source.name, pointcolor=Color.green(), pointsize=40)
 
         for receiver in scene.receivers:
-            viewer.scene.add(Point(*receiver.position), name=receiver.name, pointcolor=Color.red(), pointsize=10)
+            viewer.scene.add(Point(*receiver.position), name=receiver.name, pointcolor=Color.red(), pointsize=40)
 
 
 def _basis(axis, label):
@@ -833,7 +837,7 @@ class SpecularReflections(RayField):
         if not sources or not receivers:
             return cls()
 
-        _warn_if_the_search_is_slow(geometry, max_order)
+        _warn_if_the_search_is_slow(geometry, max_order, len(receivers))
         room = geometry.to_pra(Defaults().SAMPLING_RATE, max_order, ray_tracing=False, air_absorption=False)
         for _, source in sources:
             room.add_source(np.asarray(source.position, dtype=float))

@@ -34,6 +34,16 @@ namespace CompasAcoustics.Grasshopper.Tests
             Assert.Equal((0.0, 0.0), EnergyMapColours.Range(new[] { double.NaN }, null));
         }
 
+        [Theory]
+        [InlineData(40.0, 80.0, true)]
+        [InlineData(80.0, 40.0, true)]
+        [InlineData(65.0, 65.0, false)]
+        [InlineData(40.0, double.PositiveInfinity, false)]
+        [InlineData(double.NegativeInfinity, 80.0, false)]
+        [InlineData(double.NaN, 80.0, false)]
+        public void AGivenRange_NeedsTwoDifferentFiniteEnds(double from, double to, bool usable) =>
+            Assert.Equal(usable, EnergyMapColours.IsScale(new Interval(from, to)));
+
         [Fact]
         public void TheFaceCentres_AreTheMeansOfTheirVertices()
         {

@@ -68,14 +68,6 @@
         "data_origin"
       ]
     },
-    "CA_Install_Worker": {
-      "hash": "80809be503b2",
-      "inputs": [],
-      "outputs": [
-        "log",
-        "ok"
-      ]
-    },
     "CA_Material_Library": {
       "hash": "7df7b453f5a2",
       "inputs": [
@@ -133,17 +125,6 @@
         "receiver"
       ]
     },
-    "CA_Regularized_Fitness": {
-      "hash": "97d1d1a1d2e9",
-      "inputs": [
-        "values",
-        "target",
-        "k"
-      ],
-      "outputs": [
-        "fitness"
-      ]
-    },
     "CA_Scattering_Lab": {
       "hash": "933bd6680781",
       "inputs": [
@@ -179,11 +160,12 @@
       ]
     },
     "CA_Simulate_Ambisonics": {
-      "hash": "c1bd7f18a694",
+      "hash": "4a6e2e37b7dd",
       "inputs": [
         "scene",
         "tail",
         "reference",
+        "target_rt",
         "ism_order",
         "diffraction",
         "late_envelope",
@@ -196,11 +178,12 @@
       ]
     },
     "CA_Simulate_Binaural": {
-      "hash": "88919b941529",
+      "hash": "165fb0465b9f",
       "inputs": [
         "scene",
         "tail",
         "reference",
+        "target_rt",
         "ism_order",
         "diffraction",
         "late_envelope",
@@ -311,23 +294,14 @@
       ]
     },
     "CA_Worker": {
-      "hash": "6ed5a1a9acf8",
+      "hash": "f9e5146b8aaf",
       "inputs": [],
       "outputs": [
         "python",
         "version",
-        "running"
+        "running",
+        "log"
       ]
     }
-  },
-  "ghx": {
-    "simple_simulation_shoebox": "dc3e0d506e0c"
-  },
-  "py": {
-    "obj": "59d1fe9fefeb",
-    "rays": "8e1ba38b2799",
-    "scattered_rays": "81ad0b7f7a17",
-    "simple_simulation_shoebox": "1c1caafc8f9d",
-    "specular_reflections": "f2ab5a4cbf66"
   }
 }

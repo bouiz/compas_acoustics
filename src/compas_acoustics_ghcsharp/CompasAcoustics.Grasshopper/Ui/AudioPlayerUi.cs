@@ -13,7 +13,7 @@ namespace CompasAcoustics.Grasshopper
         private const float MinWidth = 180;
         private const float MinLaneHeight = 20;
         private static readonly SliderControl Volume = new("volume", -40, 6, "dB");
-        // per signal: its peak in dBFS; per signal and width: the envelope and the scale that fills a lane with it
+        // per signal: its peak in dBFS; per signal and width: the envelope and the scale that fills a lane with it, up to its headroom
         private (object signal, double peakDbfs)? _peak;
         private (object? signal, int columns, (float min, float max)[][] envelope, float scale)? _cache;
         private bool _resizing;
@@ -65,8 +65,7 @@ namespace CompasAcoustics.Grasshopper
                 if (_cache == null || !ReferenceEquals(_cache.Value.signal, signal) || _cache.Value.columns != columns)
                 {
                     var envelope = Waveform.Envelope(signal.Samples, channels, columns);
-                    var top = envelope.SelectMany(l => l).Select(c => Math.Max(Math.Abs(c.min), Math.Abs(c.max))).DefaultIfEmpty(0).Max();
-                    _cache = (signal, columns, envelope, top > 0 ? 1 / top : 1);
+                    _cache = (signal, columns, envelope, Waveform.Scale(envelope));
                 }
                 var scale = _cache.Value.scale;
                 using var pen = new Pen(Color.FromArgb(40, 90, 160), 1);

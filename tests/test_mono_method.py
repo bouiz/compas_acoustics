@@ -1,10 +1,13 @@
+import threading
 import warnings
 
 import numpy as np
 import pyroomacoustics as pra
 import pytest
+from compas.datastructures import Mesh
 
 from compas_acoustics import AcousticMaterial
+from compas_acoustics import AcousticObject
 from compas_acoustics import AcousticObjectsLibrary
 from compas_acoustics import Receiver
 from compas_acoustics import Scene
@@ -208,22 +211,31 @@ def test_a_source_outside_the_room_warns_and_prints_nothing(capsys):
     assert capsys.readouterr().out == ""
 
 
-@pytest.mark.parametrize("seconds, message", [(30.0, None), (30.1, "tens of seconds"), (120.0, "tens of seconds"), (120.1, "minutes")])
-def test_the_search_warns_above_30_seconds_and_names_minutes_above_120(monkeypatch, seconds, message):
+@pytest.mark.parametrize("seconds, message", [(30.0, None), (30.1, "tens of seconds"), (120.0, "tens of seconds"), (120.1, "minutes"), (3600.0, "minutes"), (3600.1, "hours")])
+def test_the_search_warns_above_30_seconds_and_names_minutes_and_hours(monkeypatch, seconds, message):
     from types import SimpleNamespace
 
     from compas_acoustics.simulation_methods import base
 
-    monkeypatch.setattr(base, "image_source_search_seconds", lambda n_faces, order: seconds)
-    geometry = SimpleNamespace(faces=range(22))
+    monkeypatch.setattr(base, "image_source_search_seconds", lambda n_faces, order, n_receivers: seconds)
+    geometry = SimpleNamespace(faces=range(19))
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        base._warn_if_the_search_is_slow(geometry, 6)
+        base._warn_if_the_search_is_slow(geometry, 6, 4)
     if message is None:
         assert caught == []
     else:
         (warning,) = caught
-        assert f"may take {message} or more" in str(warning.message) and "about 10x per order" in str(warning.message)
+        assert f"may take {message} or more" in str(warning.message)
+        assert "about 10x per order, and with the number of receivers, here 4" in str(warning.message)
+
+
+def test_the_search_estimate_grows_with_the_faces_the_order_and_the_receivers():
+    from compas_acoustics.simulation_methods.base import image_source_search_seconds as seconds
+
+    assert seconds(190, 3, 4) == pytest.approx(4 * seconds(190, 3))
+    assert seconds(190, 3) == pytest.approx(100 * seconds(190, 2))
+    assert seconds(380, 2) == pytest.approx(8 * seconds(190, 2))
 
 
 def test_a_slow_image_source_search_warns_before_it_starts(monkeypatch):
@@ -238,8 +250,8 @@ def test_a_slow_image_source_search_warns_before_it_starts(monkeypatch):
     for i in range(3):
         scene.add_acoustic_object(AcousticObject(Mesh.from_shape(Box(0.8, 0.8, 1.0, Frame([2.0 + 1.5 * i, 4.0, 0.5]))), WALL, name=f"box{i}", role="obstacle"))
     monkeypatch.setattr("compas_acoustics.simulation_methods.pra.image_source_rirs", lambda *a, **k: pytest.fail("searched"))
-    with pytest.warns(UserWarning, match="image source search over 42 faces"), pytest.raises(pytest.fail.Exception):
-        scene.simulate(Method(image_source_order=6, ray_tracing=False))
+    with pytest.warns(UserWarning, match="image source search over 42 faces up to order 7 may take minutes"), pytest.raises(pytest.fail.Exception):
+        scene.simulate(Method(image_source_order=7, ray_tracing=False))
 
 
 def test_ray_tracing_runs_in_the_medium():
@@ -307,6 +319,88 @@ def test_a_default_duration_lengthens_until_the_response_holds_its_decay():
     length = ir.ir.shape[0] / FS
     assert length > default_duration(RoomGeometry.from_scene(scene), air_absorption=True)
     assert length >= 2.0 / 3.0 * np.nanmax(np.asarray(Analyser(ir).reverberation_times()["T30"], dtype=float))
+
+
+def test_a_lengthened_run_searches_once_and_is_the_run_at_its_length(monkeypatch):
+    import compas_acoustics.simulation_methods.pra as module
+
+    runs, searches = [], []
+    run, search = module.ray_traced_run, pra.Room.image_source_model
+    monkeypatch.setattr(module, "ray_traced_run", lambda *args, **kwargs: runs.append((args, kwargs)) or run(*args, **kwargs))
+    monkeypatch.setattr(pra.Room, "image_source_model", lambda room: searches.append(room) or search(room))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", DiffuseFieldWarning)
+        (ir,) = simulator(IN_THE_CORNER, OUTRUNS_EYRING).simulate(Mono(n_rays=2000, seed=1, normalize=False)).values()
+    assert len(runs) > 1
+    assert len(searches) == 1
+    args, kwargs = runs[-1]
+    ((alone,),) = run(*args, **dict(kwargs, searched=None)).responses
+    assert np.array_equal(ir.ir, alone)
+
+
+@pytest.mark.parametrize("order", [0, 3])
+def test_a_run_that_takes_over_a_search_is_the_run_that_searches(monkeypatch, order):
+    """Bit for bit, although the search draws from the generator the tail's noise is drawn from. A panel hides the
+    first source from both microphones: at order 0 the search finds it no image."""
+    scene = scene_of()
+    panel = Mesh.from_vertices_and_faces([[3.5, 1.5, 0.3], [3.5, 3.5, 0.3], [3.5, 3.5, 2.4], [3.5, 1.5, 2.4]], [[0, 1, 2, 3]])
+    scene.add_acoustic_object(AcousticObject(panel, WALL, name="panel", role="obstacle"))
+    g = RoomGeometry.from_scene(scene)
+    mics = np.array([[5.5, 2.4, 1.2], [6.0, 2.8, 1.5]]).T
+
+    def run(duration, **kwargs):
+        sources = [pra.SoundSource(np.array(position)) for position in ([1.5, 2.5, 1.5], [2.5, 4.6, 1.6])]
+        return ray_traced_run(g, sources, mics, FS, max_order=order, duration=duration, n_rays=2000, seed=3, directions=[np.eye(3), -np.eye(3)], **kwargs)
+
+    alone, shorter = run(0.6), run(0.4)
+    monkeypatch.setattr(pra.Room, "image_source_model", lambda room: pytest.fail("searched again"))
+    taken = run(0.6, searched=shorter.room)
+    assert bool(alone.room.visibility[0].any()) == (order > 0)
+    assert alone.room.visibility[1].any()
+    for m in range(2):
+        for s in range(2):
+            assert np.array_equal(taken.responses[m][s], alone.responses[m][s])
+            assert np.array_equal(taken.histograms[m][s].energy, alone.histograms[m][s].energy)
+    for found, expected in zip(taken.room.sources, alone.room.sources):
+        for name in ("images", "orders", "walls", "damping", "directions"):
+            assert np.array_equal(getattr(found, name), getattr(expected, name))
+    for found, expected in zip(taken.room.visibility, alone.room.visibility):
+        assert np.array_equal(found, expected)
+
+
+@pytest.mark.parametrize("meanwhile", ["another run", "an inside test"])
+def test_a_run_is_the_run_alone_whatever_another_thread_does_meanwhile(monkeypatch, meanwhile):
+    """pyroomacoustics seeds and draws process-wide. The run stops before its noise is drawn, for as long as the other
+    thread needs: for another run, or to ask a room whether a point is inside, which draws too."""
+    import compas_acoustics.room.raytracing as module
+
+    def responses(scene):
+        return [ir.ir for ir in scene.simulate(Mono(n_rays=2000, duration=0.5, seed=1)).values()]
+
+    scene, other = simulator(), simulator(Receiver("rec", 2.0, 4.0, 1.2))
+    room = geometry().to_pra(FS, 1)
+    alone = responses(scene), responses(other)
+    stopped, done, got = threading.Event(), threading.Event(), []
+    compose = module._pair_responses
+
+    def stopping_once(searched):
+        if not stopped.is_set():
+            stopped.set()
+            done.wait(1.0)
+        return compose(searched)
+
+    def meanwhile_run():
+        stopped.wait()
+        got.append(responses(other) if meanwhile == "another run" else room.is_inside(RECEIVER))
+        done.set()
+
+    monkeypatch.setattr(module, "_pair_responses", stopping_once)
+    thread = threading.Thread(target=meanwhile_run)
+    thread.start()
+    mine = responses(scene)
+    thread.join()
+    assert np.array_equal(mine, alone[0])
+    assert meanwhile == "an inside test" or np.array_equal(got[0], alone[1])
 
 
 def test_a_given_duration_is_kept_and_warns_when_it_cuts_the_decay():

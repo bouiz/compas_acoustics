@@ -15,7 +15,7 @@
             },
             {
                 "name": "ism_order",
-                "description": "Highest image source (ISM) order. With ray tracing, the ray tracer takes over after it.",
+                "description": "Highest image source order. With ray tracing, the ray tracer takes over after it.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int",
@@ -69,28 +69,28 @@
             },
             {
                 "name": "ray_tracing",
-                "description": "Add ray tracing after the image sources (default True). Off: image sources only. Materials without scattering coefficients scatter 0.05.",
+                "description": "Add ray tracing after the image sources. Off: image sources only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "bool"
             },
             {
                 "name": "n_rays",
-                "description": "Number of rays per source. Empty (default): Vorlaender's count for a direction's energy to 1 dB from the room's volume, at least 20000, the count Simulate Binaural and Simulate Ambisonics trace their own reference with. A larger number gives a smoother tail at a longer run. Ray tracing only.",
+                "description": "Number of rays per source. Empty: a count from the room's volume, at least 20000. More rays give a smoother tail and a longer run. Ray tracing only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "duration",
-                "description": "Length of the responses in seconds. Default: 1.5 times the longest Eyring reverberation time (0.5 to 12 s), traced again longer while the responses end before 2/3 of their T30, up to 12 s. A given duration is kept and warns when it cuts the decay. Ray tracing only.",
+                "description": "Length of the responses in seconds. Empty: long enough for the room's decay. Ray tracing only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
             },
             {
                 "name": "seed",
-                "description": "Seed of the ray tracing, 42 as in the method: the same seed gives the same responses, another number another realisation of the rays. Ray tracing only.",
+                "description": "Seed of the ray tracing: the same seed gives the same responses. Ray tracing only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int",
@@ -98,7 +98,7 @@
             },
             {
                 "name": "run",
-                "description": "Simulate when true: the body's Run button, or a Button or Boolean Toggle wired here. The simulation takes seconds to minutes and Grasshopper recomputes on every change of the inputs, so it starts only on a press; otherwise the responses of the last run are passed on until the next one, and the message says \"model changed, rerun the simulation\" when the scene differs from the run's, to Simulate Binaural and Simulate Ambisonics among others.",
+                "description": "Simulate when true: the body's Run button, or a Button or Boolean Toggle wired here. Until then the component passes on the responses of the last run.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "bool"
@@ -107,7 +107,7 @@
         "outputParameters": [
             {
                 "name": "irs",
-                "description": "The mono impulse responses, one per source and receiver in scene order (receiver by receiver, sources within each). Connect them to Analyse Impulse Response, Audio Player or Auralise, or to the reference of Simulate Binaural and Simulate Ambisonics."
+                "description": "The mono impulse responses, one per source and receiver. Connect them to Analyse Impulse Response, Audio Player or Auralise. Also the reference of Simulate Binaural and Simulate Ambisonics."
             }
         ]
     }

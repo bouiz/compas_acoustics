@@ -7,8 +7,6 @@ import re
 from pathlib import Path
 from typing import Callable
 
-from .examples import Example
-from .examples import walkthrough as read_walkthrough
 from .specs import Component
 from .specs import Port
 
@@ -54,10 +52,10 @@ def _input_row(p: Port) -> list[str]:
 def component_page(c: Component, *, image: str, icon: str, notes: Path | None, used_in: list[str], python: str | None) -> str:
     parts = [
         title(c.name),
-        '![{} icon]({}){{ width="48" }}\n'.format(escape(c.name), icon),
+        '![{} icon]({}){{ width="48" .off-glb }}\n'.format(escape(c.name), icon),
         "{} · {}\n".format(escape(c.subcategory), escape(c.nickname)),
         cell(c.description) + "\n",
-        "![{} on the Grasshopper canvas]({})\n".format(escape(c.name), image),
+        "![{} on the Grasshopper canvas]({}){{ .off-glb }}\n".format(escape(c.name), image),
         title("Inputs", 2),
     ]
     if c.inputs:
@@ -72,7 +70,7 @@ def component_page(c: Component, *, image: str, icon: str, notes: Path | None, u
     if notes is not None:
         parts += [title("Notes", 2), Path(notes).read_text(encoding="utf-8").strip() + "\n"]
     if used_in:
-        parts += [title("Used in", 2), "".join("* [{0}](../examples/{0}.md)\n".format(n) for n in used_in)]
+        parts += [title("Used in", 2), "".join("* [{0}](../examples/{0}/index.md)\n".format(n) for n in used_in)]
     parts.append(title("Python equivalent", 2))
     parts.append("[`{0}`][{0}]\n".format(python) if python else "No Python equivalent (Grasshopper only).\n")
     return "\n".join(parts) + GENERATED
@@ -94,39 +92,4 @@ def overview_page(components: list[Component], order: list[str], icon_for: Calla
             ]
         cards.append("</div>\n")
         parts.append("\n".join(cards))
-    return "\n".join(parts) + GENERATED
-
-
-def python_example_page(ex: Example, title_text: str, body: str, figures: list[str], stdout: str | None) -> str:
-    parts = [title(title_text), body + "\n"]
-    if ex.ghx is not None:
-        parts.append("The same example in [Grasshopper](../../grasshopper/examples/{}.md).\n".format(ex.name))
-    parts.append('```python\n--8<-- "examples/{}.py"\n```\n'.format(ex.name))
-    if figures or stdout:
-        parts.append(title("Output", 2))
-        parts += ["![]({})\n".format(f) for f in figures]
-        if stdout:
-            parts.append("```text\n" + stdout.rstrip("\n") + "\n```\n")
-    return "\n".join(parts) + GENERATED
-
-
-def ghx_example_page(ex: Example, walkthrough: Path, download: str, canvas: str, viewport: str) -> str:
-    title_text, body = read_walkthrough(walkthrough)
-    intro, _, steps = body.partition("\n\n")
-    parts = [
-        title(title_text),
-        intro + "\n",
-        "Download the definition: [{}.ghx]({})\n".format(ex.name, download),
-        "![The definition on the Grasshopper canvas]({})\n".format(canvas),
-        "![The Rhino viewport]({})\n".format(viewport),
-    ]
-    if steps.strip():
-        parts += [title("Walkthrough", 2), steps.strip() + "\n"]
-    if ex.py is not None:
-        parts.append("The same example in [Python](../../python/examples/{}.md).\n".format(ex.name))
-    return "\n".join(parts) + GENERATED
-
-
-def examples_index(title_text: str, names_titles: list[tuple[str, str]]) -> str:
-    parts = [title(title_text), "".join("* [{}]({}.md)\n".format(t, name) for name, t in names_titles)]
     return "\n".join(parts) + GENERATED

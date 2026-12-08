@@ -1,7 +1,7 @@
-"""Fingerprints of what each committed image shows, to tell when an image is out of date.
+"""Fingerprints of what each committed component screenshot shows, to tell when a screenshot is out of date.
 
-A component's fingerprint is a hash of its port names in order; an example's is a hash of its file. They are
-recorded in docs/_images/fingerprints.json when the image is made, and compared with the sources at build time.
+A component's fingerprint is a hash of its port names in order. It is recorded in docs/_images/fingerprints.json
+when the screenshot is taken, and compared with the component at build time.
 """
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from .specs import Component
 
 IMAGES = REPO / "docs" / "_images"
 FINGERPRINTS = IMAGES / "fingerprints.json"
-KINDS = ("components", "py", "ghx")
+KINDS = ("components",)
 
 
 @dataclass
@@ -38,11 +38,6 @@ def port_fingerprint(component: Component) -> str:
     return _hash(json.dumps([_names(component.inputs), _names(component.outputs)]).encode("utf-8"))
 
 
-def file_fingerprint(path: Path) -> str:
-    """A hash of the file with its line endings normalised, so a CRLF checkout gives the same fingerprint."""
-    return _hash(Path(path).read_bytes().replace(b"\r\n", b"\n"))
-
-
 def load(path: Path = FINGERPRINTS) -> dict:
     data = json.loads(Path(path).read_text(encoding="utf-8")) if Path(path).exists() else {}
     return {kind: data.get(kind, {}) for kind in KINDS}
@@ -61,17 +56,9 @@ def record_component(data: dict, component: Component) -> None:
     }
 
 
-def record_file(data: dict, kind: str, path: Path) -> None:
-    data[kind][Path(path).stem] = file_fingerprint(path)
-
-
-def image_files(kind: str, name: str, image_dir: Path) -> list[Path]:
-    """The files that must exist for an item's images to count as made."""
-    if kind == "components":
-        return [image_dir / "components" / (name + ".png")]
-    if kind == "py":
-        return [image_dir / "examples" / name / "stdout.txt"]
-    return [image_dir / "examples" / name / "canvas.png", image_dir / "examples" / name / "viewport.png"]
+def screenshot(key: str, image_dir: Path) -> Path:
+    """Where a component's screenshot is."""
+    return image_dir / "components" / (key + ".png")
 
 
 def _port_changes(old: dict, component: Component) -> str:
@@ -87,20 +74,8 @@ def stale_components(components: list[Component], data: dict, image_dir: Path) -
     stale = []
     for c in components:
         recorded = data["components"].get(c.key)
-        if recorded is None or not all(p.exists() for p in image_files("components", c.key, image_dir)):
+        if recorded is None or not screenshot(c.key, image_dir).exists():
             stale.append(Stale("components", c.key, "no image"))
         elif recorded["hash"] != port_fingerprint(c):
             stale.append(Stale("components", c.key, _port_changes(recorded, c)))
-    return stale
-
-
-def stale_files(kind: str, paths: list[Path], data: dict, image_dir: Path) -> list[Stale]:
-    stale = []
-    for path in paths:
-        name = Path(path).stem
-        recorded = data[kind].get(name)
-        if recorded is None or not all(p.exists() for p in image_files(kind, name, image_dir)):
-            stale.append(Stale(kind, name, "no image" if kind == "ghx" else "no output"))
-        elif recorded != file_fingerprint(path):
-            stale.append(Stale(kind, name, "file changed"))
     return stale
