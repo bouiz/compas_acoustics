@@ -7,6 +7,7 @@ using CompasAcoustics.Pb;
 using GH_IO.Serialization;
 using Grasshopper;
 using Grasshopper.Kernel;
+using Grasshopper.Kernel.Data;
 using Grasshopper.Kernel.Parameters;
 using Grasshopper.Kernel.Types;
 
@@ -15,6 +16,44 @@ namespace CompasAcoustics.Grasshopper
     /// <summary>The chosen pairs of Auralise as the worker's <c>auralise</c> and <c>save_impulse_responses</c> take them, and its signals back in their branches.</summary>
     public static class AuraliseGroups
     {
+        /// <summary>What Auralise renders as one signal: the chosen sources at one receiver added (<c>Mixed</c>), or one pair.</summary>
+        public sealed record Group(int Receiver, IReadOnlyList<Pair> Pairs, bool Mixed);
+
+        /// <summary>Whether Auralise adds the sources at each receiver: more than one source is chosen.</summary>
+        public static bool Mixes(IReadOnlyList<Pair> chosen) => chosen.Select(p => p.Source).Distinct().Skip(1).Any();
+
+        /// <summary>One group per chosen receiver, in receiver order, when the sources are added; else one per chosen pair.</summary>
+        public static List<Group> Groups(IReadOnlyList<Pair> chosen) => Mixes(chosen)
+            ? chosen.GroupBy(p => p.Receiver).OrderBy(g => g.Key).Select(g => new Group(g.Key, g.OrderBy(p => p.Source).ToList(), true)).ToList()
+            : chosen.Select(p => new Group(p.Receiver, new[] { p }, false)).ToList();
+
+        public static string LabelOf(Group g) => g.Mixed ? g.Receiver.ToString(CultureInfo.InvariantCulture) : PairChoice.LabelOf(g.Pairs[0]);
+
+        public static GH_Path PathOf(Group g) => g.Mixed ? new GH_Path(g.Receiver) : PairChoice.PathOf(g.Pairs[0]);
+
+        /// <summary>
+        /// The groups as the worker's <c>auralise</c> takes them, the indices of their pairs in every connected response, with
+        /// their labels; when the sources are added, the reference of the relative level: the chosen sources at every
+        /// connected receiver.
+        /// </summary>
+        public static (List<object?> Groups, List<string> Labels, List<object?>? Reference) MixRequest(IReadOnlyList<Pair> all, IReadOnlyList<Pair> chosen)
+        {
+            var index = IndexOf(all);
+            List<object?> Indices(IEnumerable<Pair> pairs) => pairs.Select(p => (object?)index[(p.Receiver, p.Source)]).ToList();
+            var groups = Groups(chosen);
+            List<object?>? reference = null;
+            if (Mixes(chosen))
+            {
+                var sources = chosen.Select(p => p.Source).ToHashSet();
+                reference = all.Where(p => sources.Contains(p.Source)).GroupBy(p => p.Receiver).OrderBy(g => g.Key)
+                    .Select(g => (object?)Indices(g.OrderBy(p => p.Source))).ToList();
+            }
+            return (groups.Select(g => (object?)Indices(g.Pairs)).ToList(), groups.Select(LabelOf).ToList(), reference);
+        }
+
+        private static Dictionary<(int, int), long> IndexOf(IReadOnlyList<Pair> all) =>
+            all.Select((p, i) => (p, i)).ToDictionary(t => (t.p.Receiver, t.p.Source), t => (long)t.i);
+
         /// <summary>Where an ambisonic signal goes instead of the Audio Player.</summary>
         internal const string AmbisonicAdvice = "as a multichannel file for an ambisonic decoder, or simulate with Simulate Binaural for headphone playback.";
 
@@ -32,14 +71,14 @@ namespace CompasAcoustics.Grasshopper
         /// </summary>
         public static (List<object?> Irs, List<long> Chosen, List<string> Labels) Request(IReadOnlyList<Pair> all, IReadOnlyList<Pair> chosen)
         {
-            var index = all.Select((p, i) => (p, i)).ToDictionary(t => (t.p.Receiver, t.p.Source), t => (long)t.i);
+            var index = IndexOf(all);
             return (all.Select(p => (object?)p.Response.Value).ToList(), chosen.Select(p => index[(p.Receiver, p.Source)]).ToList(), chosen.Select(PairChoice.LabelOf).ToList());
         }
 
-        /// <summary>The worker's signals in the branches of their pairs, {receiver;source}, found by label, and their formats.</summary>
-        public static (DataTree<AudioGoo> Signals, List<string> Formats) Trees(IEnumerable<IDictionary<string, object?>> signals, IReadOnlyList<Pair> chosen)
+        /// <summary>The worker's signals in the branches of their groups, {receiver;source} or {receiver} for added sources, found by label, and their formats.</summary>
+        public static (DataTree<AudioGoo> Signals, List<string> Formats) Trees(IEnumerable<IDictionary<string, object?>> signals, IReadOnlyList<Group> groups)
         {
-            var paths = chosen.ToDictionary(PairChoice.LabelOf, PairChoice.PathOf);
+            var paths = groups.ToDictionary(LabelOf, PathOf);
             var audio = new DataTree<AudioGoo>();
             var formats = new List<string>();
             foreach (var signal in signals)
@@ -127,8 +166,16 @@ namespace CompasAcoustics.Grasshopper
 
         private const string EmptySound = "No sound to auralise: choose one on the Anechoic sound dropdown, here or on the Source of each chosen pair, or wire a sound file to 'sound'.";
 
-        /// <summary>The request of the last solution; <c>Unsounded</c>: a chosen pair has no sound, neither its source's nor Auralise's.</summary>
-        private sealed record LastRequest(List<object?> Irs, List<object?> Chosen, List<object?> Labels, string? Sound, string Level, bool Unsounded);
+        private static string MixSound(IReadOnlyList<string> silent) =>
+            $"To mix the sources, give each Source its own sound on its Anechoic sound dropdown: source {string.Join(", ", silent.Select(n => $"'{n}'"))} " +
+            $"{(silent.Count == 1 ? "has" : "have")} none. Or choose one source on the Source dropdown.";
+
+        /// <summary>
+        /// The request of the last solution: the pairs (Save RIR) and the groups (the signals, Save auralisation), and the
+        /// <c>Reference</c> of the relative level when the sources are added; <c>Silent</c>: why there is nothing to auralise.
+        /// </summary>
+        private sealed record LastRequest(List<object?> Irs, List<object?> Chosen, List<object?> Labels, List<object?> Groups, List<object?> GroupLabels,
+            List<object?>? Reference, string? Sound, string Level, string? Silent);
 
         // the last solution's request, which the Save buttons write into the chosen files
         private LastRequest? _last;
@@ -147,9 +194,9 @@ namespace CompasAcoustics.Grasshopper
                 return;
             }
             var rir = port == "save_rir";
-            if (!rir && last.Unsounded)
+            if (!rir && last.Silent != null)
             {
-                Rhino.UI.Dialogs.ShowMessage(EmptySound, CategoryName);
+                Rhino.UI.Dialogs.ShowMessage(last.Silent, CategoryName);
                 return;
             }
             var dialog = new Eto.Forms.SaveFileDialog
@@ -164,8 +211,11 @@ namespace CompasAcoustics.Grasshopper
             var (function, args, kwargs) = rir
                 ? ("save_impulse_responses", new object?[] { last.Irs, last.Chosen, last.Labels, folder },
                     new Dictionary<string, object?> { ["level"] = last.Level, ["save_name"] = name })
-                : ("auralise", new object?[] { last.Irs, last.Sound, last.Chosen, last.Labels },
+                : ("auralise", new object?[] { last.Irs, last.Sound, last.Groups, last.GroupLabels },
                     new Dictionary<string, object?> { ["level"] = last.Level, ["save_folder"] = folder, ["save_name"] = name });
+            if (!rir && last.Reference != null)
+                kwargs["reference"] = last.Reference;
+            var files = !rir && last.Reference != null ? "<receiver>" : "<receiver>_<source>";
             Status("saving...");
             global::Grasshopper.Instances.RedrawCanvas();
             System.Threading.Tasks.Task.Run(() =>
@@ -176,8 +226,8 @@ namespace CompasAcoustics.Grasshopper
                     var result = (IDictionary<string, object?>)Worker.Call(function, args, kwargs)!;
                     var count = ((IEnumerable<object?>)result[rir ? "files" : "signals"]!).Count();
                     note = rir
-                        ? $"Saved {count} impulse response(s) to {folder} as {name}_mic_<receiver>_<source>.wav, each with its JSON metadata."
-                        : $"Saved {count} signal(s) to {folder} as {name}_mic_<receiver>_<source>.wav.";
+                        ? $"Saved {count} impulse response(s) to {folder} as {name}_mic_{files}.wav, each with its JSON metadata."
+                        : $"Saved {count} signal(s) to {folder} as {name}_mic_{files}.wav.";
                 }
                 catch (Exception e) when (e is WorkerException or System.Net.Http.HttpRequestException)
                 {
@@ -203,25 +253,40 @@ namespace CompasAcoustics.Grasshopper
             var sound = Text(access, "sound");
             var (irs, indices, names) = AuraliseGroups.Request(pairs.All, pairs.Chosen);
             var (chosen, labels) = (indices.Cast<object?>().ToList(), names.Cast<object?>().ToList());
-            // a pair takes its source's sound, else Auralise's
-            var unsounded = sound == null && pairs.Chosen.Any(p => string.IsNullOrEmpty(p.Response.Value?.Source?.SoundFile));
-            _last = new LastRequest(irs, chosen, labels, sound, level, unsounded);
+            var (groups, groupLabels, reference) = AuraliseGroups.MixRequest(pairs.All, pairs.Chosen);
+            var mixed = reference != null;
+            // a mix takes each source's own sound: Auralise's is neither sent nor checked
+            if (mixed)
+                sound = null;
+            // a pair takes its source's sound, else Auralise's; added sources each need their own
+            var missing = pairs.Chosen.Where(p => string.IsNullOrEmpty(p.Response.Value?.Source?.SoundFile)).Select(p => p.Response.SourceName).Distinct().ToList();
+            var silent = mixed ? (missing.Count > 0 ? MixSound(missing) : null) : (sound == null && missing.Count > 0 ? EmptySound : null);
+            _last = new LastRequest(irs, chosen, labels, groups, groupLabels.Cast<object?>().ToList(), reference, sound, level, silent);
             // what the last Save did, shown once
             if (_saved != null)
             {
                 Remark(_saved);
                 _saved = null;
             }
-            if (unsounded)
+            if (silent != null)
             {
-                Warn(EmptySound);
+                if (mixed)
+                    Error(silent);
+                else
+                    Warn(silent);
                 return;
             }
-            var args = new object?[] { irs, sound, chosen, labels };
-            RunInBackground(access, new Background("auralise", args, new Dictionary<string, object?> { ["level"] = level }, pairs.Chosen), (outcome, _) =>
+            if (mixed)
+                Remark($"The {pairs.Chosen.Select(p => p.Source).Distinct().Count()} chosen sources are added at each receiver, each with the sound of its Source: " +
+                    "one signal per receiver. Choose one source on the Source dropdown for its own signal.");
+            var args = new object?[] { irs, sound, groups, groupLabels.Cast<object?>().ToList() };
+            var kwargs = new Dictionary<string, object?> { ["level"] = level };
+            if (mixed)
+                kwargs["reference"] = reference;
+            RunInBackground(access, new Background("auralise", args, kwargs, AuraliseGroups.Groups(pairs.Chosen)), (outcome, _) =>
             {
                 var result = outcome.Result;
-                var paired = (List<Pair>)outcome.Context!;
+                var paired = (List<AuraliseGroups.Group>)outcome.Context!;
                 var (signals, formats) = AuraliseGroups.Trees(((IEnumerable<object?>)result["signals"]!).Cast<IDictionary<string, object?>>(), paired);
                 var peak = Convert.ToDouble(result["peak_dbfs"], CultureInfo.InvariantCulture);
                 Status(AuraliseGroups.Message(formats, peak));
@@ -545,31 +610,6 @@ namespace CompasAcoustics.Grasshopper
             if (reader.ItemExists("lane_height"))
                 LaneHeight = (float)reader.GetDouble("lane_height");
             return base.Read(reader);
-        }
-    }
-
-    public sealed class RegularizedFitnessComponent : ComponentBase
-    {
-        public RegularizedFitnessComponent() : base("CA_Regularized_Fitness") { }
-        protected override string SpecKey => "CA_Regularized_Fitness";
-        public override Guid ComponentGuid => new Guid("d703105e-a921-5762-a9fe-2fde25c091d2");
-
-        protected override void Solve(IGH_DataAccess access)
-        {
-            var values = Items<double>(access, "values");
-            if (values.Count == 0)
-            {
-                WarnMissing("values");
-                return;
-            }
-            var target = Value<double>(access, "target");
-            if (target == null)
-            {
-                WarnMissing("target");
-                return;
-            }
-            var fitness = Worker.Call("regularized_fitness", values.Cast<object?>().ToList(), target.Value, Value<double>(access, "k") ?? 1.0);
-            access.SetData(0, Convert.ToDouble(fitness, CultureInfo.InvariantCulture));
         }
     }
 }

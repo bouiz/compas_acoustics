@@ -15,7 +15,7 @@ def test_page_has_header_description_image_and_tables(component):
     assert "Make a fixture. It has two inputs." in text
     assert "](../../_images/components/CA_Fixture_A.png)" in text and "](_icons/CA_Fixture_A.png)" in text
     assert text.count("\n|---|") == 2
-    assert "(../examples/simple_simulation_shoebox.md)" in text
+    assert "(../examples/simple_simulation_shoebox/index.md)" in text
     assert "[`compas_acoustics.Analyser`][compas_acoustics.Analyser]" in text
     assert text.index("Inputs") < text.index("Outputs") < text.index("Used in") < text.index("Python equivalent")
 

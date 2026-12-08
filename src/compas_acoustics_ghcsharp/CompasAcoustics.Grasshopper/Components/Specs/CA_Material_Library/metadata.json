@@ -2,20 +2,20 @@
     "name": "Material Library",
     "nickname": "MatLib",
     "subcategory": "Elements",
-    "description": "Preset picker for AcousticMaterial. Click the strip or double-click the component to search the materials library by name and category, or choose Custom at the top; on the chart, set any band's absorption or scattering. Connect absorption or scattering (a value per octave band, 125 Hz to 8 kHz) to replace the chosen material's coefficients.",
+    "description": "Choose an acoustic material from the library. Click the strip to search by name and category, or choose Custom and set the coefficients on the chart.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
             {
                 "name": "absorption",
-                "description": "Absorption coefficients, one per octave band from 125 Hz to 8 kHz, to replace the chosen material's (optional).",
+                "description": "Optional. Absorption coefficients, one per octave band from 125 Hz to 8 kHz, to replace the chosen material's.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "float"
             },
             {
                 "name": "scattering",
-                "description": "Scattering coefficients, one per octave band, to replace the chosen material's (optional; a material without them is simulated with 0.05 in every band).",
+                "description": "Optional. Scattering coefficients, one per octave band, to replace the chosen material's.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "float"
@@ -24,7 +24,7 @@
         "outputParameters": [
             {
                 "name": "material",
-                "description": "AcousticMaterial object."
+                "description": "The acoustic material."
             }
         ]
     }

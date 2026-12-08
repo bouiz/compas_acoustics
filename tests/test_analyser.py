@@ -719,3 +719,48 @@ def test_the_export_keeps_the_stored_values(tmp_path):
     rows = list(csv.reader(open(tmp_path / "a.csv")))
     assert [float(v) for v in rows[1][1:]] == data["Ts"] + [data["Ts_overall"]]
     assert any(len(v.split(".")[1]) == 4 for v in rows[1][1:-1])
+
+
+@pytest.mark.parametrize("second, bottom", [(0.0, -60.0), (1.0, -100.0)])
+def test_the_frequency_plot_goes_no_lower_than_100_db_below_its_peak(monkeypatch, second, bottom):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    plt.switch_backend("Agg")
+    monkeypatch.setattr(plt, "show", lambda: None)
+    # two equal taps 1 ms apart cancel at 500 Hz and its odd multiples; one tap is flat
+    fs = Defaults().SAMPLING_RATE
+    ir = np.zeros(fs)
+    ir[100] = 1.0
+    ir[100 + fs // 1000] = second
+    try:
+        Analyser(ir).plot_frequency_response()
+        assert plt.gca().get_ylim() == (bottom, 10.0)
+    finally:
+        plt.close("all")
+
+
+@pytest.mark.parametrize(
+    "t30, step",
+    [
+        ([1.59, 1.05, 0.33, 0.23, 0.22, 0.21, 0.17], 0.2),
+        ([5.06, 5.9, 4.27, 4.36, 3.84, 2.28, 1.17], None),
+        ([0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3], None),
+        ([0.25, 0.3, 0.32, 0.3, 0.28, 0.27, 0.26], None),
+    ],
+)
+def test_reverberation_time_plot_keeps_its_tick_labels_apart(monkeypatch, t30, step):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    plt.switch_backend("Agg")
+    monkeypatch.setattr(plt, "show", lambda *args, **kwargs: None)
+    analyser = Analyser(make_ir())
+    analyser.analysis_data = {"freqs": [125, 250, 500, 1000, 2000, 4000, 8000], "T30": t30}
+    try:
+        analyser.plot("T30")
+        bottom, top = plt.gca().get_ylim()
+        ticks = [t for t in plt.gca().get_yticks() if bottom <= t <= top]
+        assert len(ticks) <= 13
+        labels = [label.get_text() for label, tick in zip(plt.gca().get_yticklabels(), plt.gca().get_yticks()) if bottom <= tick <= top]
+        assert len(set(labels)) == len(labels)
+        if step is not None:
+            assert np.allclose(np.diff(ticks), step)
+    finally:
+        plt.close("all")

@@ -253,7 +253,7 @@ def test_geometric_without_trimesh_names_the_way_out(monkeypatch):
     monkeypatch.setitem(sys.modules, "trimesh", None)  # import trimesh raises ImportError
     with pytest.raises(ImportError, match="or use kirchhoff") as raised:
         measure_scattering(sample, method="geometric", preset="survey", n_rays=10)
-    assert "Install Worker" in str(raised.value) and isinstance(raised.value.__cause__, ImportError)
+    assert "Install on the Worker component" in str(raised.value) and isinstance(raised.value.__cause__, ImportError)
     assert "compas_acoustics[lab]" in str(raised.value.__cause__)  # the ray caster's own message, for a script, names the pip extra
     monkeypatch.setattr(scattering, "_solver", lambda method, **kw: FakeSolver())
     assert measure_scattering(sample, method="kirchhoff", preset="survey", band_range=(1000, 1000)).method == "kirchhoff"

@@ -23,9 +23,14 @@ namespace CompasAcoustics.Grasshopper
         /// <summary>
         /// A late_envelope input that holds a boolean reads as a mode: true as directional, false as off. The former normalize
         /// input, saved before hrtf (before run, without one), is read and dropped, so the inputs after it keep their values.
+        /// A definition saved before the target_rt input reads without it, and the input comes back after reference.
         /// </summary>
         public override bool Read(GH_IReader reader)
         {
+            // Grasshopper reads the saved inputs by position: an input the definition did not save must not take a place
+            var target = SavedInput(reader, "target_rt") ? null : Params.Input.Find(p => p.Name == "target_rt");
+            if (target != null)
+                Params.UnregisterInputParameter(target, false);
             // before base.Read: a boolean does not survive Grasshopper's read into a text input
             var toggle = SavedBoolean(reader, "late_envelope");
             // Grasshopper reads the saved inputs by position: the removed input saved as a port needs its place while they are read
@@ -39,6 +44,11 @@ namespace CompasAcoustics.Grasshopper
             if (former != null)
             {
                 Params.UnregisterInputParameter(former, true);
+                Params.OnParametersChanged();
+            }
+            if (target != null)
+            {
+                Params.RegisterInputParam(target, Params.Input.FindIndex(p => p.Name == "reference") + 1);
                 Params.OnParametersChanged();
             }
             if (ControlPort("late_envelope") is Param_String port)
@@ -134,6 +144,21 @@ namespace CompasAcoustics.Grasshopper
                     Warn(HybridRun.StaleReference);
                 return;
             }
+            var targetRt = Items<double>(access, "target_rt");
+            if (tail == "target" && targetRt.Count == 0)
+            {
+                Warn("tail 'target' needs target_rt: one reverberation time in s for every octave band, or eight, 63 Hz to 8 kHz.");
+                Status("connect target_rt");
+                SetResponses(access, scene);
+                return;
+            }
+            if (tail != "target" && targetRt.Count > 0)
+            {
+                Warn("target_rt is the decay of tail 'target': choose the tail target, or disconnect target_rt.");
+                Status("choose tail target");
+                SetResponses(access, scene);
+                return;
+            }
             var shOrder = ShOrder;
             var hrtf = Hrtf(access);
             var ismOrder = Value<int>(access, "ism_order");
@@ -143,7 +168,8 @@ namespace CompasAcoustics.Grasshopper
             Dictionary<string, ImpulseResponseData>? refs;
             try
             {
-                settings = HybridRun.Settings(tail, ismOrder, diffraction, Text(access, "late_envelope"), seed, reference, scene.SamplingRate, scene.Sources, scene.Receivers, out refs);
+                settings = HybridRun.Settings(tail, ismOrder, diffraction, Text(access, "late_envelope"), seed, reference, scene.SamplingRate, scene.Sources, scene.Receivers,
+                    targetRt, out refs);
             }
             catch (ArgumentException e)
             {
@@ -159,7 +185,7 @@ namespace CompasAcoustics.Grasshopper
                 if (HybridRun.TracesRays(tail, Text(access, "late_envelope")))
                     settings["n_rays"] = (long)rays;
                 else
-                    Remark("n_rays is not used: the method traces no rays itself (an Eyring or Sabine tail, or a given reference without a directional late envelope). Set the reference's rays on Simulate Mono.");
+                    Remark("n_rays is not used: the method traces no rays itself (an Eyring, Sabine or target tail, or a given reference without a directional late envelope). Set the reference's rays on Simulate Mono.");
             }
             Simulate(access, scene, Request(scene, settings, refs));
         }
@@ -168,7 +194,7 @@ namespace CompasAcoustics.Grasshopper
         {
             await Task.Run(Worker.EnsureStarted, cancel).ConfigureAwait(false);
             if (!Worker.Hybrid)
-                throw new WorkerException($"{Name} needs a worker with pyFDN: use Install Worker.");
+                throw new WorkerException($"{Name} needs a worker with pyFDN: press Install on the Worker component.");
             return await base.Call(request, callId, cancel).ConfigureAwait(false);
         }
     }

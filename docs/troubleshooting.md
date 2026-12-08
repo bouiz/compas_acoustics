@@ -12,18 +12,80 @@ answer within ... s*.
 **Cause:** the worker's Python environment is missing or broken, often after an interrupted first installation
 (it downloads several GB), or something blocks local connections on `127.0.0.1`.
 
-**Fix:** press **Install** on the Install Worker component and wait until it says *installed*. Check that a firewall or
+**Fix:** press **Install** on the Worker component and wait until it says *running*. Check that a firewall or
 security tool allows Rhino's local connections. The log names the Python it tried to start.
 
-## "Use Install Worker again"
+## The worker is being installed
 
-**Symptom:** *is not this version's*, *runs compas_acoustics <version>* or *schema mismatch: use Install Worker again*.
+**Symptom:** *The worker is being installed: recompute when the Worker component says running.*
+
+**Cause:** an installation is running, perhaps started on another Worker component. No component can start a worker
+until it ends.
+
+**Fix:** wait until the Worker component says *running*, then recompute the component. If the installation fails, see
+[If an installation fails](installation.md#if-an-installation-fails).
+
+## "Press Install on the Worker component again"
+
+**Symptom:** *... runs compas_acoustics ..., the Grasshopper plugin ... needs compas_acoustics ...: press Install on
+the Worker component again*, or *schema mismatch: press Install* on the Worker component.
 
 **Cause:** the plugin and the worker come from different releases, for example after updating only one of them, or
 `COMPAS_ACOUSTICS_WORKER_PYTHON` points at an environment with another version.
 
-**Fix:** press **Install** on the Install Worker component, which installs the plugin's version. If you set
+**Fix:** press **Install** on the Worker component, which installs the plugin's version. If you set
 `COMPAS_ACOUSTICS_WORKER_PYTHON`, install the same `compas_acoustics` version there or unset it.
+
+## The worker stays busy after Cancel
+
+**Symptom:** the component shows the run as cancelled, but the worker is still busy.
+
+**Cause:** Cancel takes effect when the current step ends. The image source search of one source, or one part of the
+ray trace (an eighth of a source's rays), that has started in the worker itself runs to its end; no further search or
+part starts. The [extra processes](#extra-python-processes-during-a-simulation) stop at once, and so does a run that
+waits for them.
+
+Ray-traced simulations that overlap in one worker or Python process take turns for their image source searches and
+ray traces, so that each gives the same responses as on its own; rendering can still overlap. A run that waits for
+another simulation's search and trace stops at once when it is cancelled.
+
+**Fix:** none is needed; the worker is free when the step ends.
+
+## Extra Python processes during a simulation
+
+**Symptom:** Activity Monitor or Task Manager shows extra Python processes.
+
+**Cause:** the ray trace is split into parts, 8 per source, and each source's image source search is a task of its
+own. If what is left after the first part would take more than about 10 s in the worker or script, extra processes
+take it, up to one fewer than the computer's cores and as many as fit in half of its memory. Meanwhile the worker or
+script searches the sources that no process has taken. Mono keeps the processes for the whole simulation, including
+the run lengthened to the room's T30. A small extra process stops them when the simulation ends or is cancelled, or if
+the worker or script ends. This applies to Mono with ray tracing, to Binaural and Ambisonics when they trace their own
+reference or their directional histograms, and to Visualise Energy Map. It does not apply to responses passed in as
+the reference, such as Mono responses connected in Grasshopper, unless the late envelope is directional.
+
+**Fix:** none is needed. Python scripts do not need an `if __name__ == "__main__":` guard for this. Where Python runs
+inside another program and `sys.executable` is not a Python program, the search and the trace run without extra
+processes. The responses are the same as without the extra processes.
+
+## The image source search or ray trace in processes of its own failed
+
+**Symptom:** the warning *The image source search or ray trace in processes of its own failed (...): it runs in this
+one, which is slower.*
+
+**Cause:** the extra processes could not be started or failed; the brackets say why.
+
+**Fix:** none is needed for the result: the worker or script does what is left itself and gives the same responses,
+more slowly. The rest of that simulation runs without extra processes.
+
+## A simulation uses a lot of memory
+
+**Symptom:** memory use is high while Binaural or Ambisonics renders.
+
+**Cause:** they render several source-receiver pairs at once, as many as are estimated to fit in half of the
+computer's memory. One pair always runs, even if it needs more.
+
+**Fix:** none is needed; the number of pairs follows the computer's memory.
 
 ## Binaural or Ambisonics is missing in Python
 
@@ -71,5 +133,5 @@ files from *File > Special Folders > User Object Folder*, remove extra folders l
 
 * The worker's log: right-click any component, **Open worker log**. It is a temporary file named
   `compas_acoustics_worker_<process>.log`, one per Rhino session.
-* The installation's log: the `log` output of the Install Worker component.
+* The installation's log: the `log` output of the Worker component.
 * The worker's environment: `~/.compas_acoustics/worker.json` names its Python.
