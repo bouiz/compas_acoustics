@@ -124,6 +124,16 @@ def test_results_travel_as_compas_pb_with_numpy_made_plain():
     assert isinstance(answer["warnings"], list)
 
 
+@pytest.mark.parametrize("target_rt", [1.2, [1.4, 1.3, 1.2, 1.1, 1.0, 0.9, 0.8, 0.6]])
+def test_a_target_tail_takes_target_rt_as_one_number_or_a_list(target_rt):
+    pytest.importorskip("pyFDN")
+    settings = {"tail": "target", "target_rt": target_rt, "late_envelope": False, "image_source_order": 1, "duration": 0.3}
+    status, answer = call("simulate", scene(), "binaural", settings)
+    assert status == 200
+    (ir,) = answer["responses"]["binaural"].values()
+    assert ir.generation["target_rt"] == (target_rt if isinstance(target_rt, list) else [target_rt] * 8)
+
+
 def test_a_process_is_alive_until_it_exits():
     import subprocess
     import sys

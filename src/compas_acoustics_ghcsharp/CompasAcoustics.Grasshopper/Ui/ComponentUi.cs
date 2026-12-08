@@ -491,8 +491,8 @@ namespace CompasAcoustics.Grasshopper
                 case ButtonControl button:
                 {
                     var glyph = button.Icon ? ControlLayout.GlyphOf(state.value) : Glyph.None;
-                    Capsule(g, box.Bounds, down ? GH_Palette.Grey : GH_Palette.Black, glyph == Glyph.None ? state.value : "", selected, locked);
-                    DrawGlyph(g, box.Bounds, glyph, true);
+                    Capsule(g, box.Bounds, down ? GH_Palette.Grey : GH_Palette.Black, glyph == Glyph.None ? state.value : "", selected, locked || !enabled);
+                    DrawGlyph(g, box.Bounds, glyph, enabled);
                     break;
                 }
                 case SliderControl slider:

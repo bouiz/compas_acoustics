@@ -2,7 +2,7 @@
     "name": "Receiver",
     "nickname": "Receiver",
     "subcategory": "Elements",
-    "description": "Acoustic Receiver object (microphone, human ear, etc.) with an orientation: the direction it faces, upright (+z up), which sets the frame of ambisonic responses (x facing, y left, z up).",
+    "description": "Create a receiver, such as a microphone or a listener, at a position and facing a direction. The direction sets the frame of ambisonic responses.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
@@ -22,7 +22,7 @@
             },
             {
                 "name": "direction",
-                "description": "Direction the receiver faces (default +x): the x axis of its ambisonic responses.",
+                "description": "Direction the receiver faces. Empty: +x.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "vector"
@@ -31,7 +31,7 @@
         "outputParameters": [
             {
                 "name": "receiver",
-                "description": "Receiver object."
+                "description": "The receiver."
             }
         ]
     }

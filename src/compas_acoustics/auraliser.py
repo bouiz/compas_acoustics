@@ -4,10 +4,59 @@ from pathlib import Path
 import numpy as np
 import pyfar as pf
 from scipy.signal import fftconvolve
+from scipy.signal import sosfilt
 
 from compas_acoustics.defaults import Defaults
 
-__all__ = ["Auraliser"]
+__all__ = ["Auraliser", "integrated_loudness"]
+
+#: The integrated loudness, in LKFS, every anechoic recording is brought to before its convolution
+ANECHOIC_LOUDNESS = -23.0
+
+# ITU-R BS.1770-4, Annex 1: the K-weighting at 48 kHz (a high shelf, then a high pass), as second-order sections
+_K_WEIGHTING = np.array(
+    [
+        [1.53512485958697, -2.69169618940638, 1.19839281085285, 1.0, -1.69065929318241, 0.73248077421585],
+        [1.0, -2.0, 1.0, 1.0, -1.99004745483398, 0.99007225036621],
+    ]
+)
+
+
+def integrated_loudness(signal, sampling_rate):
+    """The gated integrated loudness of a mono signal in LKFS (ITU-R BS.1770-4, Annex 1), or None when no block passes
+    the gates: a signal shorter than 400 ms, or nowhere above -70 LKFS.
+
+    The standard gives its K-weighting at 48 kHz only: a signal at another rate is measured resampled to it.
+
+    Parameters
+    ----------
+    signal : array_like, shape (samples,)
+        The signal, full scale at 1.
+    sampling_rate : int
+        In Hz.
+
+    Returns
+    -------
+    float or None
+    """
+    signal = np.asarray(signal, dtype=float).reshape(-1)
+    if sampling_rate != 48000:
+        signal = pf.dsp.resample(pf.Signal(signal, sampling_rate), 48000, match_amplitude="time").time.reshape(-1)
+    block, step = 19200, 4800  # 400 ms, overlapping by 75 %
+    if signal.size < block:
+        return None
+    energy = np.concatenate([[0.0], np.cumsum(sosfilt(_K_WEIGHTING, signal) ** 2)])
+    starts = np.arange(0, signal.size - block + 1, step)
+    power = (energy[starts + block] - energy[starts]) / block
+
+    def loudness(mean_square):
+        return -0.691 + 10 * np.log10(mean_square)
+
+    power = power[power > 10 ** ((-70 + 0.691) / 10)]
+    if power.size == 0:
+        return None
+    power = power[power > 10 ** ((loudness(np.mean(power)) - 10 + 0.691) / 10)]
+    return float(loudness(np.mean(power)))
 
 
 def _checked_level(level):
@@ -29,10 +78,11 @@ class Auraliser:
     """Convolves impulse responses with their anechoic sounds and sums them.
 
     The signal has the format of its responses (:attr:`format`): ``'mono'``, ``'binaural'`` or ``'ambisonic'``
-    (ACN/SN3D at the highest order present; N3D is converted). Formats cannot be mixed: there is no decoding. Responses
-    are used at their raw level; :attr:`level` sets the gain on export: ``'relative'`` (one gain for a group of renders,
-    the loudest peaking at :attr:`headroom_db`), ``'individual'`` (each peaks at it) or ``'none'`` (no gain; warns
-    above 0 dBFS).
+    (ACN/SN3D at the highest order present; N3D is converted). Formats cannot be mixed: there is no decoding. The
+    sounds are brought to one loudness (``ANECHOIC_LOUDNESS``, :func:`integrated_loudness`), so that the level
+    differences between sources come from the responses, which are used at their raw level. :attr:`level` sets the
+    gain on export: ``'relative'`` (one gain for a group of renders, the loudest peaking at :attr:`headroom_db`),
+    ``'individual'`` (each peaks at it) or ``'none'`` (no gain; warns above 0 dBFS).
 
     Parameters
     ----------
@@ -298,7 +348,9 @@ class Auraliser:
         return [(ir_id, ir_data, sound["filepath"]) for (ir_id, ir_data), sound in zip(ir_items, sounds)]
 
     def import_anechoic_sound(self, filepath):
-        """An audio file as a mono (samples,) array at :attr:`sampling_rate`, multichannel files mixed down."""
+        """An audio file as a mono (samples,) array at :attr:`sampling_rate`, multichannel files mixed down, at
+        ``ANECHOIC_LOUDNESS``: the levels of the recordings do not set those of the sources. A recording whose
+        :func:`integrated_loudness` is None keeps its level, with a warning."""
         sound = pf.io.read_audio(filepath)
         if sound.cshape != (1,):
             warnings.warn(f"Anechoic sound {filepath} has {sound.cshape[0]} channels; mixing down to mono.")
@@ -307,7 +359,12 @@ class Auraliser:
         if sound.sampling_rate != self.sampling_rate:
             sound = pf.dsp.resample(sound, self.sampling_rate, match_amplitude="time")
 
-        return sound.time.reshape(-1)
+        samples = sound.time.reshape(-1)
+        loudness = integrated_loudness(samples, self.sampling_rate)
+        if loudness is None:
+            warnings.warn(f"Anechoic sound {filepath} is too short or too quiet to measure its loudness; it keeps its level.")
+            return samples
+        return samples * 10 ** ((ANECHOIC_LOUDNESS - loudness) / 20)
 
     @staticmethod
     def _at_order(ir, order):

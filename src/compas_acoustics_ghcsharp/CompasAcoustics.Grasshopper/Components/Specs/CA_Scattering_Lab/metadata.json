@@ -3,20 +3,20 @@
     "nickname": "Lab",
     "category": "COMPAS Acoustics",
     "subcategory": "Lab",
-    "description": "The virtual scattering lab: measures the random-incidence scattering coefficient of a sample in the octave bands. The geometric method runs when its inputs change (seconds); kirchhoff and bem take minutes to hours and start only when Run is pressed.",
+    "description": "Measure the random-incidence scattering coefficient of a sample in the octave bands. The geometric method runs when its inputs change; kirchhoff and bem take minutes to hours and start only when Run is pressed.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
             {
                 "name": "sample",
-                "description": "ScatteringSample object, from Scattering Sample.",
+                "description": "Sample from Scattering Sample.",
                 "optional": false,
                 "scriptParamAccess": 0,
                 "typeHintID": "ghdoc"
             },
             {
                 "name": "method",
-                "description": "'geometric' (seconds), 'kirchhoff' or 'bem' (minutes to hours; they start with Run).",
+                "description": "geometric (seconds), kirchhoff or bem (minutes to hours, they start with Run).",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str",
@@ -24,7 +24,7 @@
             },
             {
                 "name": "preset",
-                "description": "The source directions the sample is measured from: 'survey' (13, default) or 'standard' (97). survey is the quickest, a first look; its random-incidence s can be up to 0.29 off near the onset of grating lobes, so use standard for the values a room model takes. Polar Preview shows the polar response of every direction measured.",
+                "description": "Source directions to measure from: survey (13, quick, for a first look) or standard (97, for the values a room model uses).",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str",
@@ -32,7 +32,7 @@
             },
             {
                 "name": "band_range",
-                "description": "'iso' (100 to 5000 Hz) or 'extended' (to 8000 Hz).",
+                "description": "iso (100 to 5000 Hz) or extended (to 8000 Hz).",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str",
@@ -40,28 +40,28 @@
             },
             {
                 "name": "n_rays",
-                "description": "Optional. Geometric method only: the number of rays.",
+                "description": "Optional. Number of rays. Geometric method only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "max_bounces",
-                "description": "Optional. Geometric method only: the reflections a ray may make between the relief's parts before it counts as lost (default 20). Raise it when the Lab warns about lost rays.",
+                "description": "Optional. Reflections a ray may make inside the relief before it counts as lost. Raise it when the Lab warns about lost rays. Geometric method only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "cache_dir",
-                "description": "Optional. The bem method only: NumCalc's project folder, so that an interrupted run resumes.",
+                "description": "Optional. NumCalc's project folder, so that an interrupted run resumes. bem only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
             },
             {
                 "name": "run",
-                "description": "Press to run. The geometric method runs when the inputs change; kirchhoff and bem take minutes to hours and run only when this is true; a button is added when it is not connected. Press again to run again with the same inputs.",
+                "description": "Run kirchhoff or bem when true: the body's Run button, or a Button or Boolean Toggle wired here. The geometric method runs without it.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "bool"
@@ -70,21 +70,21 @@
         "outputParameters": [
             {
                 "name": "result",
-                "description": "ScatteringResult object."
+                "description": "The scattering result, for Polar Preview."
             },
             {
                 "name": "scattering",
-                "description": "Scattering coefficient of the 7 material octave bands, 125 to 8000 Hz (an octave that was not simulated is filled from the nearest one). Pairs with the scattering of Construct Material, not with diffusion.",
+                "description": "Scattering coefficients of the 7 octave bands from 125 Hz to 8 kHz, for Construct Material.",
                 "typeHintID": "float"
             },
             {
                 "name": "diffusion",
-                "description": "Normalised diffusion coefficient d_n = (d - d_ref) / (1 - d_ref) (ISO 17497-2) of each simulated octave band, which can be negative; empty when the result has none. It pairs with 'octaves' (6 bands with the ISO range), not with 'scattering'.",
+                "description": "Normalised diffusion coefficient (ISO 17497-2) of each simulated octave band, one per value of octaves.",
                 "typeHintID": "float"
             },
             {
                 "name": "octaves",
-                "description": "The simulated octave bands, in Hz; one value of 'diffusion' for each.",
+                "description": "The simulated octave bands, in Hz.",
                 "typeHintID": "int"
             }
         ]

@@ -9,7 +9,7 @@ namespace CompasAcoustics.Grasshopper
     public static class HybridRun
     {
         // first item is the default
-        public static readonly string[] Tails = { "ray_tracing", "reference", "eyring", "sabine" };
+        public static readonly string[] Tails = { "ray_tracing", "reference", "eyring", "sabine", "target" };
         public static readonly string[] Diffraction = { "none", "udfa", "btms" };
         public static readonly string[] LateEnvelopes = { "omni", "directional", "off" };
 
@@ -24,8 +24,8 @@ namespace CompasAcoustics.Grasshopper
             _ => "omni",
         };
 
-        /// <summary>Whether the Late envelope rests: an Eyring or Sabine tail has no reference for it to follow, and the methods refuse a mode with one.</summary>
-        public static bool LateEnvelopeRests(string tail) => tail is "eyring" or "sabine";
+        /// <summary>Whether the Late envelope rests: an Eyring, Sabine or target tail has no reference for it to follow, and the methods refuse a mode with one.</summary>
+        public static bool LateEnvelopeRests(string tail) => tail is "eyring" or "sabine" or "target";
 
         /// <summary>
         /// The tail to send: the chosen one, ray tracing when none is set, and, for a definition saved with the former Auto
@@ -54,10 +54,11 @@ namespace CompasAcoustics.Grasshopper
         /// The settings both methods take: unset inputs are left out so that the method's own defaults apply, the seed's
         /// included, but the tail and the late envelope are always sent. <paramref name="references"/> are the mono responses of the reference by pair key; the reference must hold
         /// one for every pair of the scene's <paramref name="sources"/> and <paramref name="receivers"/>.
+        /// <paramref name="targetRt"/> goes as one number for one value and as a list for several; the method checks the count.
         /// </summary>
         public static Dictionary<string, object?> Settings(string? tail, int? ismOrder, string? diffraction, string? lateEnvelope, int? seed,
             IReadOnlyList<ImpulseResponseGoo>? reference, int sceneSamplingRate, IReadOnlyList<SourceGoo> sources,
-            IReadOnlyList<ReceiverGoo> receivers, out Dictionary<string, ImpulseResponseData>? references)
+            IReadOnlyList<ReceiverGoo> receivers, IReadOnlyList<double>? targetRt, out Dictionary<string, ImpulseResponseData>? references)
         {
             references = null;
             if (reference != null)
@@ -87,6 +88,7 @@ namespace CompasAcoustics.Grasshopper
                 ["diffraction"] = string.IsNullOrEmpty(diffraction) || diffraction == "none" ? null : diffraction,
                 ["late_envelope"] = LateEnvelopeRests(sentTail) ? false : LateEnvelope(lateEnvelope),
                 ["seed"] = seed is int s ? (long)s : null,
+                ["target_rt"] = targetRt is null || targetRt.Count == 0 ? null : targetRt.Count == 1 ? targetRt[0] : targetRt.Cast<object?>().ToList(),
             };
             return given.Where(kv => kv.Value != null).ToDictionary(kv => kv.Key, kv => kv.Value);
         }

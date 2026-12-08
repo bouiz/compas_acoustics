@@ -27,10 +27,10 @@ namespace CompasAcoustics.Grasshopper.Tests
         [Fact]
         public void Settings_LeavesUnsetInputsOut_TheSeedIncluded_AndAlwaysSendsATailAndALateEnvelope()
         {
-            var settings = HybridRun.Settings(null, null, null, null, null, null, 48000, NoSources, NoReceivers, out var references);
+            var settings = HybridRun.Settings(null, null, null, null, null, null, 48000, NoSources, NoReceivers, null, out var references);
             Assert.Equal(new Dictionary<string, object?> { ["tail"] = "ray_tracing", ["late_envelope"] = "omni" }, settings);
             Assert.Null(references);
-            settings = HybridRun.Settings("ray_tracing", null, "none", null, 3, null, 48000, NoSources, NoReceivers, out _);
+            settings = HybridRun.Settings("ray_tracing", null, "none", null, 3, null, 48000, NoSources, NoReceivers, null, out _);
             Assert.Equal(new Dictionary<string, object?> { ["tail"] = "ray_tracing", ["late_envelope"] = "omni", ["seed"] = 3L }, settings);
         }
 
@@ -44,14 +44,14 @@ namespace CompasAcoustics.Grasshopper.Tests
         [Fact]
         public void Tails_AreRayTracingFirst_AndHaveNoAuto()
         {
-            Assert.Equal(new[] { "ray_tracing", "reference", "eyring", "sabine" }, HybridRun.Tails);
-            Assert.Equal(new[] { "ray_tracing", "reference", "eyring", "sabine" }, new SimulateBinauralComponent().Controls.OfType<DropdownControl>().Single(c => c.Port == "tail").Options);
+            Assert.Equal(new[] { "ray_tracing", "reference", "eyring", "sabine", "target" }, HybridRun.Tails);
+            Assert.Equal(new[] { "ray_tracing", "reference", "eyring", "sabine", "target" }, new SimulateBinauralComponent().Controls.OfType<DropdownControl>().Single(c => c.Port == "tail").Options);
         }
 
         [Fact]
         public void Settings_PassesTheEngineInputsUnderTheMethodsNames_AndNoFormatOfTheirOwn()
         {
-            var settings = HybridRun.Settings("eyring", 4, "udfa", "off", 7, null, 48000, NoSources, NoReceivers, out _);
+            var settings = HybridRun.Settings("eyring", 4, "udfa", "off", 7, null, 48000, NoSources, NoReceivers, null, out _);
             Assert.Equal(new Dictionary<string, object?>
             {
                 ["tail"] = "eyring", ["image_source_order"] = 4L, ["diffraction"] = "udfa", ["late_envelope"] = false, ["seed"] = 7L,
@@ -66,7 +66,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         [InlineData("reference", "off", false)]
         public void Settings_PassesTheLateEnvelopeMode_AndReadsABoolean(string tail, string choice, object expected)
         {
-            var settings = HybridRun.Settings(tail, null, null, choice, 1, null, 48000, NoSources, NoReceivers, out _);
+            var settings = HybridRun.Settings(tail, null, null, choice, 1, null, 48000, NoSources, NoReceivers, null, out _);
             Assert.Equal(expected, settings["late_envelope"]);
         }
 
@@ -75,7 +75,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         [InlineData("nonsense")]
         public void Settings_SendsOmniForAnUnsetOrUnknownLateEnvelope(string? choice)
         {
-            var settings = HybridRun.Settings(null, null, null, choice, 1, null, 48000, NoSources, NoReceivers, out _);
+            var settings = HybridRun.Settings(null, null, null, choice, 1, null, 48000, NoSources, NoReceivers, null, out _);
             Assert.Equal("omni", settings["late_envelope"]);
         }
 
@@ -83,10 +83,24 @@ namespace CompasAcoustics.Grasshopper.Tests
         [InlineData("eyring", null)]
         [InlineData("sabine", "omni")]
         [InlineData("sabine", "off")]
-        public void Settings_SendLateEnvelopeOffForAnEyringOrSabineTail_WhateverIsChosen(string tail, string? choice)
+        [InlineData("target", null)]
+        [InlineData("target", "directional")]
+        public void Settings_SendLateEnvelopeOffForAnEyringSabineOrTargetTail_WhateverIsChosen(string tail, string? choice)
         {
-            var settings = HybridRun.Settings(tail, null, null, choice, 1, null, 48000, NoSources, NoReceivers, out _);
+            var settings = HybridRun.Settings(tail, null, null, choice, 1, null, 48000, NoSources, NoReceivers, null, out _);
             Assert.Equal(false, settings["late_envelope"]);
+        }
+
+        [Fact]
+        public void Settings_PassesTargetRt_OneValueAsANumber_SeveralAsAList_NoneLeftOut()
+        {
+            var settings = HybridRun.Settings("target", null, null, null, 7, null, 48000, NoSources, NoReceivers, new[] { 1.2 }, out _);
+            Assert.Equal(new Dictionary<string, object?> { ["tail"] = "target", ["late_envelope"] = false, ["seed"] = 7L, ["target_rt"] = 1.2 }, settings);
+            var bands = new[] { 1.6, 1.5, 1.4, 1.3, 1.2, 1.1, 0.9, 0.7 };
+            settings = HybridRun.Settings("target", null, null, null, 7, null, 48000, NoSources, NoReceivers, bands, out _);
+            Assert.Equal(bands.Cast<object?>().ToList(), Assert.IsType<List<object?>>(settings["target_rt"]));
+            settings = HybridRun.Settings("target", null, null, null, 7, null, 48000, NoSources, NoReceivers, Array.Empty<double>(), out _);
+            Assert.False(settings.ContainsKey("target_rt"));
         }
 
         [Fact]
@@ -94,7 +108,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         {
             var reference = Reference(Response("s0", "r0"), Response("s1", "r0"), Response("s2", "r0", channels: 2));
             HybridRun.Settings("reference", null, null, null, 1, reference, 48000,
-                new[] { Source("s0"), Source("s1") }, new[] { Receiver("r0") }, out var references);
+                new[] { Source("s0"), Source("s1") }, new[] { Receiver("r0") }, null, out var references);
             Assert.Equal(new[] { "r0_s0", "r0_s1" }, references!.Keys.OrderBy(k => k).ToArray());
         }
 
@@ -103,7 +117,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         {
             var reference = Reference(Response("a", "rec"));
             var error = Assert.Throws<ArgumentException>(() => HybridRun.Settings("reference", null, null, null, 1, reference, 48000,
-                new[] { Source("a"), Source("b") }, new[] { Receiver("rec") }, out _));
+                new[] { Source("a"), Source("b") }, new[] { Receiver("rec") }, null, out _));
             Assert.Contains("no reference for source 'b' and receiver 'rec'", error.Message);
             Assert.DoesNotContain("source 'a'", error.Message);
             Assert.Contains("connect the irs of Simulate Mono", error.Message);
@@ -114,7 +128,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         {
             var error = Assert.Throws<ArgumentException>(() => HybridRun.Settings("reference", null, null, null, 1,
                 Reference(Response("a", "r1")), 48000,
-                new[] { Source("a"), Source("b") }, new[] { Receiver("r1"), Receiver("r2") }, out _));
+                new[] { Source("a"), Source("b") }, new[] { Receiver("r1"), Receiver("r2") }, null, out _));
             Assert.Contains("source 'b' and receiver 'r1'", error.Message);
             Assert.Contains("source 'a' and receiver 'r2'", error.Message);
             Assert.Contains("source 'b' and receiver 'r2'", error.Message);
@@ -124,7 +138,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         public void Settings_NoMonoResponse_Throws()
         {
             var error = Assert.Throws<ArgumentException>(() =>
-                HybridRun.Settings(null, null, null, null, 1, Reference(Response("s", "r", channels: 2)), 48000, NoSources, NoReceivers, out _));
+                HybridRun.Settings(null, null, null, null, 1, Reference(Response("s", "r", channels: 2)), 48000, NoSources, NoReceivers, null, out _));
             Assert.Equal("The connected reference holds no mono responses; connect the irs output of Simulate Mono.", error.Message);
         }
 
@@ -132,7 +146,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         public void Settings_RejectsAReferenceAtAnotherRate()
         {
             var error = Assert.Throws<ArgumentException>(() =>
-                HybridRun.Settings(null, null, null, null, 1, Reference(Response("s", "r", rate: 44100)), 48000, NoSources, NoReceivers, out _));
+                HybridRun.Settings(null, null, null, null, 1, Reference(Response("s", "r", rate: 44100)), 48000, NoSources, NoReceivers, null, out _));
             Assert.Equal("The reference was simulated at 44100 Hz, the scene's sampling_rate is 48000 Hz: simulate both at the same rate.", error.Message);
         }
 
@@ -148,6 +162,7 @@ namespace CompasAcoustics.Grasshopper.Tests
         [InlineData("eyring", null, false)]
         [InlineData("eyring", "directional", false)]
         [InlineData("sabine", null, false)]
+        [InlineData("target", null, false)]
         public void NRays_GoesToTheMethodOnlyWhenItTracesRaysItself(string tail, string? lateEnvelope, bool used) =>
             Assert.Equal(used, HybridRun.TracesRays(tail, lateEnvelope));
 

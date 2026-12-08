@@ -2,7 +2,7 @@
     "name": "Visualise Rays",
     "nickname": "Rays",
     "subcategory": "Display",
-    "description": "Trace rays from the scene's sources, for display: each ray as a polyline over its wall hits, with the scattered rays when scattering is on. Press Play to draw the rays growing from the sources as sound travels; the same button reads Pause while playing and holds them where they are, Rewind goes back to the start, the time slider scrubs and Speed sets how fast they grow. Nothing is drawn before Play or a time. The Preview button shows or hides the drawing.",
+    "description": "Trace rays from the scene's sources and draw each one as a polyline over its wall hits, with the scattered rays when scattering is on. Play, pause, rewind and scrub the time on the body to watch the rays grow.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
@@ -15,7 +15,7 @@
             },
             {
                 "name": "source_idx",
-                "description": "Index of the source to trace from, in the order of the scene's sources. Empty (default): every source.",
+                "description": "Index of the source to trace from. Empty: every source.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
@@ -30,7 +30,7 @@
             },
             {
                 "name": "max_order",
-                "description": "Highest reflection order traced per ray.",
+                "description": "Highest reflection order of each ray.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int",
@@ -38,49 +38,49 @@
             },
             {
                 "name": "direction",
-                "description": "Axis of a spotlight cone to emit the rays into, apex at each source. Empty (default): all directions. Needs angle.",
+                "description": "Optional. Axis of a cone to send the rays into, from each source. Needs angle.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "vector"
             },
             {
                 "name": "angle",
-                "description": "Half angle of the spotlight cone in degrees. Empty (default): all directions. Needs direction.",
+                "description": "Optional. Half angle of the cone in degrees. Needs direction.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
             },
             {
                 "name": "scattering",
-                "description": "Also trace scattered rays at the reflections (default False).",
+                "description": "Also trace scattered rays at the reflections.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "bool"
             },
             {
                 "name": "seed",
-                "description": "Seed of the scattered rays' random directions. Empty (default): a new seed each run. Only scattering uses it.",
+                "description": "Seed of the scattered rays. Empty: a new seed each run. Scattering only.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "order",
-                "description": "Draw only the first reflections of each ray. Empty (default): all traced orders. The ray_field output stays whole.",
+                "description": "Draw only the first reflections of each ray, up to this order. Empty: all. The ray_field output stays whole.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "time",
-                "description": "Time in ms. Alone: the rays as far as sound has travelled at that time (a slider scrubs). With Play: where playback stops (default: the end).",
+                "description": "Time in ms: the rays as far as sound has travelled at that time, or where playback stops.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
             },
             {
                 "name": "speed",
-                "description": "Playback speed, a factor of the default, which draws the whole ray field in 10 s: 0.5 is half as fast, 2 twice.",
+                "description": "Playback speed as a factor: 1 draws the whole ray field in 10 s, 2 twice as fast.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
@@ -89,11 +89,11 @@
         "outputParameters": [
             {
                 "name": "ray_field",
-                "description": "The RayField, whole."
+                "description": "The whole ray field."
             },
             {
                 "name": "rays",
-                "description": "The rays as polylines from the source over the wall hits, up to order."
+                "description": "The rays as polylines, up to order."
             },
             {
                 "name": "scattered",

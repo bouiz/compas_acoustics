@@ -3,20 +3,20 @@
     "nickname": "Sample",
     "category": "COMPAS Acoustics",
     "subcategory": "Lab",
-    "description": "A surface sample for the virtual scattering lab: a relief mesh, a Brep, a surface or a SubD, as drawn or as a tile repeated over a disc, with the flat reference it is measured against. The object lies on the World XY plane facing +Z (the direction the sound comes from), unless the 'plane' input gives its mounting plane. Meters.",
+    "description": "Create a surface sample for Scattering Lab: a relief as drawn, or a tile repeated over a disc, with the flat reference it is measured against. The sample lies on the World XY plane facing +Z, unless plane is given. Units are metres.",
     "exposure": 2,
     "ports": {
         "inputParameters": [
             {
                 "name": "geometry",
-                "description": "The relief: a mesh, Brep, surface or SubD. In disc mode, the tile to repeat. It lies on XY, +Z facing the sound, unless 'plane' is given.",
+                "description": "The relief: a mesh, Brep, surface or SubD; in disc mode, the tile to repeat. It lies on XY facing +Z, unless 'plane' is given.",
                 "optional": false,
                 "scriptParamAccess": 0,
                 "typeHintID": "geometrybase"
             },
             {
                 "name": "mode",
-                "description": "'as_drawn' measures the geometry as drawn; 'disc' repeats it as a tile over a disc of the given diameter.",
+                "description": "as_drawn measures the geometry as drawn; disc repeats it as a tile over a disc.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str",
@@ -24,21 +24,21 @@
             },
             {
                 "name": "diameter",
-                "description": "Disc mode only, and required there: the diameter of the disc in m.",
+                "description": "Diameter of the disc in metres. Required in disc mode.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float"
             },
             {
                 "name": "reference",
-                "description": "Optional. As-drawn mode only: a mesh, Brep, surface or SubD to take as the reference instead of the flat footprint of the relief. It lies on XY, +Z facing the sound, unless 'plane' is given.",
+                "description": "Optional. A geometry to measure against instead of the flat footprint, as_drawn mode only. It lies on XY facing +Z, unless 'plane' is given.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "geometrybase"
             },
             {
                 "name": "baseplate",
-                "description": "Thickness of the plate below the relief, in m.",
+                "description": "Thickness of the plate below the relief, in metres.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "float",
@@ -46,7 +46,7 @@
             },
             {
                 "name": "symmetry",
-                "description": "'none' or 'rotational' (the sample repeats under rotation about its centre).",
+                "description": "none, or rotational when the sample repeats under rotation about its centre.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str",
@@ -54,7 +54,7 @@
             },
             {
                 "name": "plane",
-                "description": "Mounting plane of the object: its origin on the mounting surface and its Z axis pointing out into the room, where the sound comes from. Leave empty when the object already lies on the World XY plane facing +Z.",
+                "description": "Optional. Mounting plane of the sample: its origin on the mounting surface and its Z axis pointing out into the room. Empty: World XY facing +Z.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "plane"
@@ -63,7 +63,7 @@
         "outputParameters": [
             {
                 "name": "sample",
-                "description": "ScatteringSample object, for Scattering Lab."
+                "description": "The sample, for Scattering Lab."
             }
         ]
     }
