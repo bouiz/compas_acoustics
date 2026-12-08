@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added `compas_acoustics.room.check_scene`, checks of a scene before a simulation that change nothing: every open edge of the boundary grouped into gaps with their length, non-manifold edges, duplicate faces, faces of an open boundary wound against their neighbours, free-standing pieces of the boundary, and sources and receivers closer than `min_distance` to a surface; with `thorough=True`, also from rays traced from the sources and receivers, sources and receivers in separate air volumes, faces no ray reaches, leaks and blocked direct paths. Each issue (`SceneIssue`) has its points, polylines and face indices, and is given as a `SceneCheckWarning`.
+
 ### Changed
 
 * The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.
