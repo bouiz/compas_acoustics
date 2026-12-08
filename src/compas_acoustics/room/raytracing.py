@@ -91,6 +91,36 @@ PARTS = 8
 # What is left of the parts and of the image source searches is given to processes when it would take longer than this
 # here, in seconds (the package's choice: starting the processes takes 2 to 5 s)
 _PROCESS_SECONDS = 10.0
+# With per_pair_seeds, positions enter the seeds rounded to this many metres (the package's choice): a position that
+# moves by less, as through a unit conversion, keeps its rays and tail
+_SEED_RESOLUTION = 1e-4
+# What a seed of _pair_seed is for, its first word
+_PART_SEED, _TAIL_SEED = 1, 2
+
+
+def _pair_seed(seed: int, kind: int, positions, *indices: int) -> np.random.SeedSequence:
+    """The seed sequence of ``kind`` from ``seed``, the ``positions`` (each 3 coordinates) rounded to
+    ``_SEED_RESOLUTION`` and ``indices``: the same in every process and Python session (no ``hash``), whichever other
+    sources and microphones share the run.
+
+    Every value is written in a fixed number of 32-bit words behind a count of the seed's, so that no two different
+    keys give one entropy.
+    """
+    if seed < 0:
+        raise ValueError(f"seed must be non-negative, got {seed!r}")
+    words, value = [], int(seed)
+    while True:
+        words.append(value & 0xFFFFFFFF)
+        value >>= 32
+        if not value:
+            break
+    entropy = [kind, len(words)] + words
+    for position in positions:
+        for x in np.asarray(position, dtype=float).reshape(3):
+            q = int(round(float(x) / _SEED_RESOLUTION)) & 0xFFFFFFFFFFFFFFFF
+            entropy += [q & 0xFFFFFFFF, q >> 32]
+    entropy += [int(i) for i in indices]
+    return np.random.SeedSequence(np.array(entropy, dtype=np.uint32))
 
 
 def default_rays(volume: float, receiver_radius: float, speed_of_sound: float) -> int:
@@ -135,10 +165,14 @@ def _on_package_scale(rir, latency: int, n_samples: int) -> np.ndarray:
     return np.pad(rir, (0, max(0, n_samples - rir.size)))[:n_samples]
 
 
-def _pair_responses(room) -> List[List[np.ndarray]]:
+def _pair_responses(room, tail_seed: Optional[int] = None) -> List[List[np.ndarray]]:
     """The room's responses ``[mic][source]`` as pyroomacoustics composes them, except that a pair without a visible
     image has no image part (the room's own call fails on it, or renders the blocked direct sound when the source is
-    hidden from every microphone)."""
+    hidden from every microphone).
+
+    With ``tail_seed``, pyroomacoustics' generator restarts before each pair's ray-traced tail from that seed and the
+    pair's source and microphone positions (:func:`_pair_seed`), so that the tail's noise does not depend on the other
+    pairs; None draws every tail from the generator as it stands, as pyroomacoustics does."""
     if room.simulator_state["ism_needed"] and not room.simulator_state["ism_done"]:
         room.image_source_model()
     if room.simulator_state["rt_needed"] and not room.simulator_state["rt_done"]:
@@ -172,6 +206,8 @@ def _pair_responses(room) -> List[List[np.ndarray]]:
                 )
             if room.simulator_state["rt_needed"]:
                 t0 = np.linalg.norm(source.position - mic) / room.c
+                if tail_seed is not None:
+                    pra.random.seed(_pair_seed(tail_seed, _TAIL_SEED, (source.position, mic)))
                 parts.append(
                     compute_rt_rir(
                         t0.item(),
@@ -232,6 +268,7 @@ def ray_traced_run(
     directions: Optional[Sequence[np.ndarray]] = None,
     searched: Optional[pra.Room] = None,
     pool: Optional[Pool] = None,
+    per_pair_seeds: bool = False,
 ) -> RayTracedRun:
     """Monaural responses of every source at every microphone from one image source search and one ray trace.
 
@@ -246,6 +283,13 @@ def ray_traced_run(
     The rays are traced in parts, and the parts and the searches run in processes where they would take long here,
     with the same result (:func:`_searched_and_traced`): those of ``pool``, which the runs of one simulation share,
     or of a pool of this run alone.
+
+    ``per_pair_seeds`` with a ``seed`` keys every random draw on the pair instead of on the run: a source's rays are
+    seeded from the seed and its position instead of its index, and each pair's tail noise from the seed and the
+    positions of its source and microphone (:func:`_pair_seed`). A pair then has the same response whichever other
+    sources and microphones share the run, so a seeded simulation can be split over several runs or processes.
+    Sources less than 0.1 mm apart trace the same rays. Off, the responses are those of one random sequence through the
+    whole run, as pyroomacoustics' own ``Room.compute_rir`` draws them.
     """
     # from the seed to the last draw of the tail's noise
     with pra_state():
@@ -257,13 +301,13 @@ def ray_traced_run(
         microphones = [(room.mic_array.R[:, m], None) for m in range(n_mics)] + [(room.mic_array.R[:, m], d) for m, d in enumerate(unit or [])]
         if searched is not None:
             take_search(room, searched_sources(searched))
-        job = _job(room, geometry, max_order, air_absorption, air, microphones, seed)
+        job = _job(room, geometry, max_order, air_absorption, air, microphones, seed, per_pair_seeds)
         with Pool() if pool is None else nullcontext(pool) as processes:
             totals = _searched_and_traced(room, job, searched is None, processes)
         room.rt_directional_responses = [{"response": np.ones(1), "is_impulse_response": False} for _ in range(n_mics)]
         room.rt_histograms = [[per_source[m] for per_source in totals] for m in range(n_mics)]
         room.simulator_state["rt_done"] = True
-        rirs = _pair_responses(room)
+        rirs = _pair_responses(room, seed) if per_pair_seeds else _pair_responses(room)
     histograms = None
     if unit is not None:
         histograms = [[_directional_histogram(room, per_source[n_mics + m], d, duration, air_absorption) for per_source in totals] for m, d in enumerate(unit)]
@@ -344,11 +388,12 @@ def _task(job: dict, task: tuple, kept: dict):
     return _traced_part(kept["tracer"], job["trace"], task[1], task[2])
 
 
-def _job(room, geometry, max_order, air_absorption, air, microphones, seed) -> dict:
+def _job(room, geometry, max_order, air_absorption, air, microphones, seed, per_pair_seeds=False) -> dict:
     """What it takes to search and trace as ``room`` does, in any process: the room, its microphones and tracer, and
     every source's position, rays (directions and energies, as pyroomacoustics' ``Room.ray_tracing`` casts them) and
     the tracer seed of each of its parts, from ``seed``, the source and the part (from the operating system for
-    None), so that it does not depend on the machine."""
+    None), so that it does not depend on the machine. The source is its index, or with ``per_pair_seeds`` its
+    position, so that it does not depend on the other sources either."""
     n_rays = room.rt_args["n_rays"]
     rays = []
     for source in room.sources:
@@ -356,7 +401,11 @@ def _job(room, geometry, max_order, air_absorption, air, microphones, seed) -> d
             rays.append((pra.fibonacci_spherical_sampling(n_rays).T, np.ones((1, 1))))
         else:
             rays.append(source.directivity.sample_rays(n_rays))
-    seeds = [[int(np.random.SeedSequence(None if seed is None else [seed, s, k]).generate_state(1, np.uint64)[0]) for k in range(PARTS)] for s in range(len(room.sources))]
+    if seed is not None and per_pair_seeds:
+        sequences = [[_pair_seed(seed, _PART_SEED, (source.position,), k) for k in range(PARTS)] for source in room.sources]
+    else:
+        sequences = [[np.random.SeedSequence(None if seed is None else [seed, s, k]) for k in range(PARTS)] for s in range(len(room.sources))]
+    seeds = [[int(sequence.generate_state(1, np.uint64)[0]) for sequence in parts] for parts in sequences]
     return {
         "geometry": geometry,
         "room": {"fs": room.fs, "max_order": max_order, "air_absorption": air_absorption, "air": air},
@@ -539,6 +588,7 @@ def directional_histograms(
     air_absorption: bool = True,
     seed: Optional[int] = None,
     air=None,
+    per_pair_seeds: bool = False,
 ) -> List[List[DirectionalHistogram]]:
     """Ray-traced energy per direction of arrival, ``[mic][source]``.
 
@@ -546,7 +596,8 @@ def directional_histograms(
     every detected ray is binned by the direction nearest its last leg. ``directions`` holds one ``(n, 3)`` array of
     unit vectors in room coordinates per microphone; the other arguments and the rays are those of
     :func:`ray_traced_run`, so order ``max_order`` is in the bins and in the image sources. Air absorption is applied
-    per band over each bin's travel distance.
+    per band over each bin's travel distance. ``per_pair_seeds`` seeds a source's rays from its position, as in
+    :func:`ray_traced_run`.
     """
     # from the seed to the last ray
     with pra_state():
@@ -555,5 +606,5 @@ def directional_histograms(
         )
         microphones = [(room.mic_array.R[:, m], d) for m, d in enumerate(unit)]
         with Pool() as pool:
-            totals = _searched_and_traced(room, _job(room, geometry, max_order, air_absorption, air, microphones, seed), False, pool)
+            totals = _searched_and_traced(room, _job(room, geometry, max_order, air_absorption, air, microphones, seed, per_pair_seeds), False, pool)
     return [[_directional_histogram(room, per_source[m], d, duration, air_absorption) for per_source in totals] for m, d in enumerate(unit)]

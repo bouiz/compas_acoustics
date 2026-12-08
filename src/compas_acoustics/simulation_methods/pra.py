@@ -40,7 +40,7 @@ class Mono(SimulationMethod):
         (:func:`~compas_acoustics.simulation_methods.image_source_search_seconds`).
     ray_tracing : bool, default=True
         Materials without scattering coefficients scatter 0.05 in every band. Without it, the settings ``n_rays``
-        to ``seed`` raise ``ValueError`` when changed.
+        to ``seed`` and ``per_pair_seeds`` raise ``ValueError`` when changed.
     air_absorption : bool, default=True
     n_rays : int, optional
         Per source; default :func:`~compas_acoustics.room.raytracing.default_rays`, from the room's volume (at least
@@ -61,6 +61,12 @@ class Mono(SimulationMethod):
         Whether the responses are peak-normalized views.
     air : AirConditions, optional
         Its speed of sound and, with ``air_absorption``, its ISO 9613-1 absorption; default ``AirConditions()``.
+    per_pair_seeds : bool, default=False
+        With a seed, key the rays and each pair's tail noise on the positions of the source and receiver instead of
+        on their place in the run (:func:`~compas_acoustics.room.raytracing.ray_traced_run`): a pair then has the same
+        response whichever other sources and receivers are simulated with it, so a seeded simulation can be split over
+        several runs or processes, given a ``duration``. Its responses differ from those without it by Monte-Carlo
+        noise. Recorded as ``generation["per_pair_seeds"] = True`` when on.
 
     Examples
     --------
@@ -92,6 +98,7 @@ class Mono(SimulationMethod):
         "duration": None,
         "receiver_radius": 0.5,
         "seed": 42,
+        "per_pair_seeds": False,
     }
 
     def __init__(
@@ -106,9 +113,11 @@ class Mono(SimulationMethod):
         seed: Union[bool, int] = True,
         normalize: bool = True,
         air: Optional[AirConditions] = None,
+        per_pair_seeds: bool = False,
     ):
         seed = _seed(seed)
-        given = {"n_rays": n_rays, "energy_thres": energy_thres, "duration": duration, "receiver_radius": receiver_radius, "seed": seed}
+        per_pair_seeds = bool(per_pair_seeds)
+        given = {"n_rays": n_rays, "energy_thres": energy_thres, "duration": duration, "receiver_radius": receiver_radius, "seed": seed, "per_pair_seeds": per_pair_seeds}
         if not ray_tracing:
             changed = sorted(k for k, v in given.items() if v != self._RAY_TRACING_DEFAULTS[k])
             if changed:
@@ -123,6 +132,7 @@ class Mono(SimulationMethod):
         self.duration = duration
         self.receiver_radius = receiver_radius
         self.seed = seed
+        self.per_pair_seeds = per_pair_seeds
         self.normalize = normalize
         self.air = air
 
@@ -139,6 +149,8 @@ class Mono(SimulationMethod):
         }
         if self.ray_tracing:
             generation.update(n_rays=self.n_rays, energy_thres=self.energy_thres, duration=self.duration, receiver_radius=self.receiver_radius, seed=self.seed)
+            if self.per_pair_seeds:
+                generation["per_pair_seeds"] = True
         return generation
 
     def compute(self, context: SimulationContext) -> dict:
@@ -188,6 +200,7 @@ class Mono(SimulationMethod):
                     directions=directions,
                     searched=None if run is None else run.room,
                     pool=pool,
+                    per_pair_seeds=self.per_pair_seeds,
                 )
                 rirs = self._responses(context, run.responses, fs)
                 length, longest = self._length_and_rt(rirs, fs)
