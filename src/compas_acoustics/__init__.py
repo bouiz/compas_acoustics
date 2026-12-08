@@ -28,7 +28,7 @@ if TYPE_CHECKING:
     from .simulation_methods.hybrid import Binaural  # noqa: F401
 
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 __all__ = [
     "Defaults",
