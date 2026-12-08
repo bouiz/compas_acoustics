@@ -2,9 +2,7 @@
 
 ## Install in Python
 
-### User
-
-Create a environment, for example with conda:
+Create an environment, for example with conda:
 
 ```bash
 conda create -n acoustics python=3.12
@@ -22,30 +20,6 @@ If you want to install the latest `main` instead, install it from the git reposi
 ```bash
 pip install "compas_acoustics @ git+https://github.com/gramaziokohler/compas_acoustics.git"
 ```
-
-### Developer
-
-If you wish to contribute to or modify COMPAS Acoustics, fork the repository and clone the fork
-
-```bash
-git clone https://github.com/<yourgithub_username>/compas_acoustics.git
-cd compas_acoustics
-```
-
-Create a new environment if necessary
-
-```bash
-conda create -n acoustics python=3.12
-conda activate acoustics
-```
-
-Install the package in editable mode with its development dependencies
-
-```
-pip install -e ".[dev, docs]"
-```
-
-See [Contributing to the documentation](developer_guide/docs.md) for building the documentation.
 
 ## Install in Grasshopper
 
@@ -97,3 +71,8 @@ component: it replaces the worker with the newest `compas_acoustics` the plugin 
 
 1. Uninstall `compas_acoustics` in Rhino's Package Manager and close Rhino.
 2. Delete `~/.compas_acoustics/`, which holds the worker.
+
+## Developer
+
+To contribute to or modify COMPAS Acoustics, set up a development installation as
+[Contributing](developer_guide/contributing.md) describes.

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Added a colour bar to Visualise Energy Map, drawn in the Rhino viewport with the map: in the map's plane, centred along the right edge of the smallest rectangle around it, 4 m long on every map (one box where all levels are equal), in the map's colours, with the two ends to 0.1 dB (finer on a scale under about 0.5 dB) and round steps between, titled dB(A) or with the band. An end that levels go past (of a given `range`, or points that no energy reaches) reads `<=` or `>=`, and a grey box stands for the faces outside the room. Its text is turned when seen from behind, and the Preview button shows or hides it with the map. A `range` whose ends are equal or not finite is not used, with a warning.
 * Added Grasshopper examples of Visualise Billiard, Visualise Rays, Visualise Reflections, Visualise Energy Map and auralisation.
 * Added the documentation pages Citing and Developer Guide (the docs and the worker); images open full size (`mkdocs-glightbox`, in `requirements-docs.txt`).
+* Added a Contributing page to the Developer Guide: it shows `CONTRIBUTING.md`, so GitHub and the documentation have one text.
 * Added `tail="target"` and `target_rt` to `Binaural` and `Ambisonics`: a given reverberation time per octave band, one value or eight, with every surface of the early field at the absorption that gives it by Eyring (`compas_acoustics.room.diffuse.eyring_absorption`, `RoomTarget.from_rt`).
 * Added the `target` tail and the `target_rt` input to Simulate Binaural and Simulate Ambisonics.
 
@@ -53,6 +54,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Changed the estimate of the image source search time and its warning: `simulation_methods.image_source_search_seconds(n_faces, order, n_receivers=1)` is per source, in proportion to the receivers, and grows by about `n_faces / 1.9` per order (it was `n_faces / 2.2`, for one receiver, and several times too low for rooms of many faces); the warning says so and names hours above one hour.
 
 ### Fixed
+
+* Fixed the time labels of `Analyser.plot` overlapping for long EDT, T20 and T30: the steps grow with the times (0.1 or 0.2 s for short ones, 0.5 or 1 s for long ones) instead of a fixed 0.2 s.
 
 * Fixed a second `RayField.display_in_viewer` in one process showing the objects of the first as well (compas_viewer's `Viewer` is one per process): each display starts from an empty scene.
 

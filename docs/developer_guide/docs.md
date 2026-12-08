@@ -36,6 +36,7 @@ docs/python/examples/
   <name>/
     index.md
     <name>.py                 the script
+    scene.png                 the scene in the COMPAS viewer, before the script computes anything
     figure_<n>.png            each matplotlib figure it shows, from 1
     viewer_<n>.png            each COMPAS viewer it opens, from 1
     ...                       any file the script reads, such as an .obj
@@ -71,7 +72,7 @@ one. An example that exists in both Python and Grasshopper has the same name in 
        [Source](../../components/CA_Source.md).
     ````
 
-4. Add a line to `docs/grasshopper/examples/index.md`: `* [The title](<name>/index.md)`.
+4. Add a link to `docs/grasshopper/examples/index.md`, in a paragraph of its own: `[The title](<name>/index.md)`.
 5. If there is a Python example of the same name, link it: `[Python](../../../python/examples/<name>/index.md)`.
 
 The component pages list, under *Used in*, the examples whose `.ghx` uses them; the generator finds them by name
@@ -79,44 +80,52 @@ The component pages list, under *Used in*, the examples whose `.ghx` uses them; 
 
 ### A Python example
 
-1. Save the script as `docs/python/examples/<name>/<name>.py`, starting with a docstring: a one-line title, a
-   blank line, a paragraph on what it shows. A file the script reads goes in the same folder, read from there with
-   `os.path.join(os.path.dirname(__file__), "file.obj")`.
-2. Run it and save what it shows into the same folder: `figure_<n>.png` for each matplotlib figure, `viewer_<n>.png`
-   for a screenshot of each COMPAS viewer.
-3. Write `index.md`. Include the script with a snippet, so that the page always shows the current file, and paste
-   what it prints:
+Each Python example page is a short tutorial: it builds the script step by step, explains each step, and ends with
+the whole script.
+
+1. Save the script as `docs/python/examples/<name>/<name>.py`, starting with a one-line docstring, its title. Use
+   plain `#` comments to mark its parts. A file the script reads goes in the same folder, read from there with
+   `os.path.join(os.path.dirname(os.path.abspath(__file__)), "file.obj")`.
+2. Run it and save what it shows into the same folder: `scene.png` for a COMPAS viewer of the scene before the
+   script computes anything, `figure_<n>.png` for each matplotlib figure, `viewer_<n>.png` for a screenshot of each
+   COMPAS viewer the script opens.
+3. Write `index.md` in these sections:
+
+    * **The title and an introduction**: what the script does, starting with "This example ...", and a link to the
+      Grasshopper example of the same name, if there is one.
+    * **Setup**: the commands that create an environment and install `compas_acoustics` (and `compas_viewer` if the
+      script opens a viewer), and the name of the file to create.
+    * **The steps**: one `###` heading per step ("First step: ...", "Second step: ..."), each with a sentence or two
+      and its lines of the script. A step that only checks the scene in the viewer shows `scene.png`; the whole
+      script leaves that step out. The last step gives the command that runs the script, then what it prints and the
+      figures it shows.
+    * **The whole script**: a download link, and the script included with a snippet, so that the page always shows
+      the current file.
+    * **Conclusion**: what the reader did and what to try next.
+
+    The steps and the output are written by hand. The whole script comes from the file:
 
     ````markdown
-    # The title of the example
+    ## The whole script
 
-    A paragraph on what the script does.
-
-    Download the script: [<name>.py](<name>.py)
+    Here is the whole script in one piece, ready to copy, paste and run. You can also download it:
+    [<name>.py](<name>.py).
 
     ```python
     ;--8<-- "docs/python/examples/<name>/<name>.py"
     ```
-
-    ## Output
-
-    ![What the figure shows](figure_1.png)
-
-    ```text
-    what the script prints
-    ```
     ````
 
-4. Add a line to `docs/python/examples/index.md`: `* [The title](<name>/index.md)`.
-5. If there is a Grasshopper example of the same name, link it: `[Grasshopper](../../../grasshopper/examples/<name>/index.md)`.
+4. Add a link to `docs/python/examples/index.md`, in a paragraph of its own: `[The title](<name>/index.md)`.
 
 ### Then
 
 Run `mkdocs build --strict` (or `mkdocs serve`) and read the page: a broken link or a missing image fails the build.
 Commit the folder and the changed `index.md`.
 
-When an example changes, update its images and its page with it; nothing checks that they still match. The home
-page shows the viewport of `simple_simulation_shoebox` in Grasshopper.
+When an example changes, update its steps, its printed output and its images with it; nothing checks that they
+still match. The introduction page shows viewports of the Grasshopper examples `billiard`, `visualise_energy_map` and
+`rays`.
 
 ## The component reference
 

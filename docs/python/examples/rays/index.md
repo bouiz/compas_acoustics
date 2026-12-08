@@ -80,8 +80,8 @@ A ray field traces rays from every source of the scene and follows their reflect
 direction and a half angle send all rays into a spotlight cone instead of all around the source.
 
 ```python
-cone_axis = Vector(-1, -1, 0)
-rays = ca.RayField.from_scene(scene, n_rays=500, max_reflection_order=6, direction=cone_axis, angle=25)
+cone_axis = Vector(-0.2, -1, 0)
+rays = ca.RayField.from_scene(scene, n_rays=100, max_reflection_order=3, direction=cone_axis, angle=25)
 print(f"Traced {len(rays)} rays into the 25 degree cone.")
 ```
 
@@ -111,8 +111,8 @@ python rays.py
 The terminal shows how many rays the script traced and kept:
 
 ```text
-Traced 1000 rays into the 25 degree cone.
-500 rays emitted from source_1.
+Traced 200 rays into the 25 degree cone.
+100 rays emitted from source_1.
 ```
 
 And the viewer opens with the rays of the first source:

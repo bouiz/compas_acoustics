@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from .fingerprints import Stale
 
-GUIDE = "docs/contributing/docs.md"
+GUIDE = "docs/developer_guide/docs.md"
 
 CAPTURE = [
     "Install the current plugin in Rhino 8 (invoke yakerize, then install the .yak of dist/yak_package).",

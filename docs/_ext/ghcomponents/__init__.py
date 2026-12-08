@@ -2,7 +2,7 @@
 
 ``generate()`` writes docs/grasshopper/components/ (gitignored) and checks that the committed component screenshots
 in docs/_images/components/ match their components. ``invoke docs-components`` and the MkDocs build
-(docs/_ext/mkdocs_hooks.py) call it. The example pages are written by hand; see docs/contributing/docs.md.
+(docs/_ext/mkdocs_hooks.py) call it. The example pages are written by hand; see docs/developer_guide/docs.md.
 """
 
 from __future__ import annotations

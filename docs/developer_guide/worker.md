@@ -9,7 +9,7 @@ Every acoustics computation is a call to the worker, from building a source or a
 There are two kinds of calls:
 
 - **Synchronous calls**, for quick work: Source, Receiver, Acoustic Object, Model, Material Library, Construct
-  Material, Regularized Fitness, Scattering Sample, Polar Preview, and the Audio Player's loading and playback.
+  Material, Scattering Sample, Polar Preview, and the Audio Player's loading and playback.
 - **Background runs**, for long work: the Simulate components, Analyse IR, Auralise, Scattering Lab, and the
   Visualise components. These keep the canvas responsive. The component polls the worker for its stage and can cancel
   the run.

@@ -137,7 +137,8 @@ nav:
       - worker: api/compas_acoustics.worker.md
   - Troubleshooting: troubleshooting.md
   - Developer Guide:
-      - developer_guide/docs.md
+      - developer_guide/contributing.md
+      - Documentation: developer_guide/docs.md
       - developer_guide/worker.md
   - License: license.md
   - Citing: citing.md
