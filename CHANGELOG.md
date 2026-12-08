@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+
+* Added `Mono(diffraction=True)`: the first-order UDFA paths of the obstacles' edges and the room's re-entrant corners, rendered into the mono response as the hybrid renders them, so the level is continuous across shadow boundaries. The band grid no longer needs pyFDN, so the mono method's diffraction runs without it.
+
+### Changed
+
+* The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.
+
+### Removed
+
+
+## [0.2.1] 2026-12-08
+
+### Added
+
 * The docs workflow can be run by hand (`workflow_dispatch`) with a released version, such as `0.2.0`: it builds the documentation from main and deploys it as that version and as latest, for documentation fixes between releases.
 * Added `compas_acoustics.auraliser.integrated_loudness`, the gated integrated loudness of a mono signal (ITU-R BS.1770-4, Annex 1).
 * Added a colour bar to Visualise Energy Map, drawn in the Rhino viewport with the map: in the map's plane, centred along the right edge of the smallest rectangle around it, 4 m long on every map (one box where all levels are equal), in the map's colours, with the two ends to 0.1 dB (finer on a scale under about 0.5 dB) and round steps between, titled dB(A) or with the band. An end that levels go past (of a given `range`, or points that no energy reaches) reads `<=` or `>=`, and a grey box stands for the faces outside the room. Its text is turned when seen from behind, and the Preview button shows or hides it with the map. A `range` whose ends are equal or not finite is not used, with a warning.
@@ -17,8 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 * Added a Contributing page to the Developer Guide: it shows `CONTRIBUTING.md`, so GitHub and the documentation have one text.
 * Added `tail="target"` and `target_rt` to `Binaural` and `Ambisonics`: a given reverberation time per octave band, one value or eight, with every surface of the early field at the absorption that gives it by Eyring (`compas_acoustics.room.diffuse.eyring_absorption`, `RoomTarget.from_rt`).
 * Added the `target` tail and the `target_rt` input to Simulate Binaural and Simulate Ambisonics.
-
-* Added `Mono(diffraction=True)`: the first-order UDFA paths of the obstacles' edges and the room's re-entrant corners, rendered into the mono response as the hybrid renders them, so the level is continuous across shadow boundaries. The band grid no longer needs pyFDN, so the mono method's diffraction runs without it.
 
 ### Changed
 
