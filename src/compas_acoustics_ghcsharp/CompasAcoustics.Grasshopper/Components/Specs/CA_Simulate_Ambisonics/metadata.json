@@ -15,17 +15,24 @@
             },
             {
                 "name": "tail",
-                "description": "Decay target of the tail: ray_tracing (default; its own ray-traced reference), reference (the connected reference), eyring or sabine (predicted, no simulation). A connected reference needs Tail Reference, and Tail Reference needs a reference.",
+                "description": "Decay target of the tail: ray_tracing (its own ray-traced reference), reference (the connected reference), eyring or sabine (predicted, no simulation), or target (the reverberation time given in target_rt).",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
             },
             {
                 "name": "reference",
-                "description": "Optional reference for the tail: connect the irs output of Simulate Mono, simulated for the same scene (a reference Simulate Mono kept from an earlier model is refused: rerun it first), one response per source and receiver (the wire also makes Grasshopper run the ray tracing first). Set Tail to Reference with it; any other tail is an error.",
+                "description": "Optional. The irs of Simulate Mono for the same scene, for the tail to follow. Set Tail to Reference with it.",
                 "optional": true,
                 "scriptParamAccess": 1,
                 "typeHintID": "ghdoc"
+            },
+            {
+                "name": "target_rt",
+                "description": "Reverberation time in s for the tail target: one value for all octave bands, or eight, 63 Hz to 8 kHz.",
+                "optional": true,
+                "scriptParamAccess": 1,
+                "typeHintID": "float"
             },
             {
                 "name": "ism_order",
@@ -83,28 +90,28 @@
             },
             {
                 "name": "diffraction",
-                "description": "Edge diffraction around obstacles and at the edges of the room's boundary that open wider than 180 deg: none (default), udfa, or btms (slow).",
+                "description": "Edge diffraction around obstacles and the room's outer edges: none, udfa or btms (slow).",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
             },
             {
                 "name": "late_envelope",
-                "description": "How the late field follows the reference: omni (default; its level per band to the reference's late energy), directional (as omni, and each delay line to its direction's share of the ray-traced energy), or off. An Eyring or Sabine tail has no reference to follow: the dropdown rests and the late envelope is off.",
+                "description": "How the late field follows the reference: omni (its level per band), directional (also its direction per delay line) or off. Not used with an Eyring, Sabine or target tail.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "str"
             },
             {
                 "name": "n_rays",
-                "description": "Number of rays per source of the rays the method traces itself: the reference of a ray_tracing tail, or the directional histograms of a given reference. Empty (default): Vorlaender's count for a direction's energy to 1 dB from the room's volume, at least 20000, as Simulate Mono takes by default. A larger number gives a smoother tail at a longer run. Not used, with a remark, when the method traces no rays (an Eyring or Sabine tail, or a given reference without a directional late envelope).",
+                "description": "Number of rays per source that the method traces. Empty: a count from the room's volume, at least 20000. More rays give a smoother tail and a longer run.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int"
             },
             {
                 "name": "seed",
-                "description": "Seed of the feedback matrices, the delay jitter and the rays the method traces, 42 as in the method: the same seed gives the same responses, and Simulate Binaural and Simulate Ambisonics up to Ambisonic order 3 the same late field; another number gives another realisation.",
+                "description": "Seed of the random parts of the simulation: the same seed gives the same responses.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "int",
@@ -112,7 +119,7 @@
             },
             {
                 "name": "run",
-                "description": "Simulate when true: the body's Run button, or a Button or Boolean Toggle wired here. The simulation takes seconds to minutes and Grasshopper recomputes on every change of the inputs, so it starts only on a press; otherwise the responses of the last run are passed on until the next one, and the message says \"model changed, rerun the simulation\" when the scene differs from the run's.",
+                "description": "Simulate when true: the body's Run button, or a Button or Boolean Toggle wired here. Until then the component passes on the responses of the last run.",
                 "optional": true,
                 "scriptParamAccess": 0,
                 "typeHintID": "bool"
@@ -121,7 +128,7 @@
         "outputParameters": [
             {
                 "name": "irs",
-                "description": "The ambisonic impulse responses, one per source and receiver in scene order (receiver by receiver, sources within each). Connect them to Analyse Impulse Response, Audio Player or Auralise; decode them elsewhere."
+                "description": "The ambisonic impulse responses, one per source and receiver. Connect them to Analyse Impulse Response, Audio Player or Auralise."
             }
         ]
     }

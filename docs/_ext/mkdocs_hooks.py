@@ -1,7 +1,8 @@
 """MkDocs hooks, wired in by the ``hooks:`` key of mkdocs.yml.
 
 Before each build they generate the Grasshopper component and example pages (docs/_ext/ghcomponents); on each page
-they fill the BibTeX entry of the citation from CITATION.cff.
+they fill the BibTeX entry of the citation from CITATION.cff, and cut the table of contents of a page that sets
+``toc_depth``.
 """
 
 import datetime
@@ -27,6 +28,23 @@ def on_pre_build(config):
         generate()
     except DocsCheckError as error:
         raise PluginError(str(error)) from None
+
+
+def on_page_context(context, page, config, nav):
+    """Cut the table of contents of a page whose front matter sets ``toc_depth`` (mkdocs.yml's applies to all)."""
+    depth = page.meta.get("toc_depth")
+    if depth is None:
+        return context
+
+    def prune(items):
+        for item in items:
+            if item.level >= depth:
+                item.children = []
+            else:
+                prune(item.children)
+
+    prune(page.toc)
+    return context
 
 
 def _bibtex_name(author):

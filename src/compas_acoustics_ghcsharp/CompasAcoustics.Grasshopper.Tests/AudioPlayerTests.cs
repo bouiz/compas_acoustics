@@ -35,6 +35,15 @@ namespace CompasAcoustics.Grasshopper.Tests
         }
 
         [Fact]
+        public void Scale_LeavesHeadroomAboveThePeak()
+        {
+            var envelope = Waveform.Envelope(new double[] { 0.25, -0.5, 0.1 }, 1, 3);
+            Assert.Equal(Waveform.Headroom / 0.5f, Waveform.Scale(envelope), 5);
+            Assert.True(Waveform.Headroom < 1);
+            Assert.Equal(1f, Waveform.Scale(Waveform.Envelope(Array.Empty<double>(), 1, 3)));
+        }
+
+        [Fact]
         public void Lanes_SplitTheAreaEvenly()
         {
             var lanes = Waveform.Lanes(new RectangleF(0, 0, 100, 62), 2);

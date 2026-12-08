@@ -35,7 +35,7 @@ namespace CompasAcoustics.Grasshopper
         public static string RhinoPython(string home) =>
             Path.Combine(home, ".rhinocode", "py39-rh8", OperatingSystem.IsWindows() ? "python.exe" : "python3.9");
 
-        /// <summary>Replace the worker's environment; returns its interpreter. The record comes last: a failed install leaves no worker.</summary>
+        /// <summary>Replace the worker's environment; returns its interpreter. The record goes with the old environment and comes last: an install that fails after that leaves no worker.</summary>
         public string Install(Action<string> log)
         {
             var rhinoPython = RhinoPython(_home);
@@ -43,6 +43,7 @@ namespace CompasAcoustics.Grasshopper
                 throw new WorkerException($"Rhino's Python is not set up ({rhinoPython} is missing): open Rhino's ScriptEditor once, then install again.");
             var root = Worker.Folder(_home);
             var environment = Path.Combine(root, "worker");
+            var record = Path.Combine(root, "worker.json");
             var python = Path.Combine(environment, OperatingSystem.IsWindows() ? "Scripts/python.exe" : "bin/python");
 
             log("Fetching uv with Rhino's Python...");
@@ -54,6 +55,7 @@ namespace CompasAcoustics.Grasshopper
             log("Stopping running workers...");
             // a running worker holds the files of the environment open, which Windows does not let go of
             _stopWorkers();
+            File.Delete(record);
             Delete(environment);
 
             log($"Creating a Python {PythonVersion} environment...");
@@ -64,7 +66,7 @@ namespace CompasAcoustics.Grasshopper
             log("Importing compas_acoustics, the first time is slow...");
             Run(python, log, "-c", Warmup);
 
-            File.WriteAllText(Path.Combine(root, "worker.json"), JsonSerializer.Serialize(new { python }));
+            File.WriteAllText(record, JsonSerializer.Serialize(new { python }));
             log($"Installed compas_acoustics {_requirement} at {python}");
             return python;
         }

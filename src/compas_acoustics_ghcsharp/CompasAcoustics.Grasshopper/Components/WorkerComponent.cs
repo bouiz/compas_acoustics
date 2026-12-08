@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Threading.Tasks;
 using Grasshopper.GUI.Canvas;
 using Grasshopper.Kernel;
@@ -8,7 +9,7 @@ using Grasshopper.Kernel.Parameters;
 
 namespace CompasAcoustics.Grasshopper
 {
-    /// <summary>The worker's state, Python, version and schema, with Restart and Open log.</summary>
+    /// <summary>The worker's state, Python, version and schema, with Install (in the background, with its log), Restart and Open log.</summary>
     public sealed class WorkerComponent : ComponentBase
     {
         public WorkerComponent() : base("CA_Worker") { }
@@ -23,20 +24,72 @@ namespace CompasAcoustics.Grasshopper
 
         public override IReadOnlyList<Control> Controls { get; } = new Control[]
         {
+            new ButtonControl("install", "Install"),
             new ButtonControl("restart", "Restart"),
             new ButtonControl("open_log", "Open log"),
         };
 
+        /// <summary>Asks whether to replace the installed worker at the given interpreter; the tests replace it.</summary>
+        internal Func<string, bool> ConfirmReplace { get; set; } = python =>
+            Rhino.UI.Dialogs.ShowMessage(ReplaceQuestion(python), CategoryName, Rhino.UI.ShowMessageButton.YesNo, Rhino.UI.ShowMessageIcon.Warning)
+                == Rhino.UI.ShowMessageResult.Yes;
+
+        /// <summary>Installs the worker, logging what it does; the tests replace it.</summary>
+        internal Action<Worker, Action<string>> Installer { get; set; } = (worker, log) =>
+            new WorkerInstaller(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), Versions.Requirement, worker.StopAll).Install(log);
+
+        private static string ReplaceQuestion(string python) =>
+            $"A worker is installed at {python}. Install replaces it, which stops the running workers and can download several GB. Replace it?";
+
+        /// <summary>Whether an installation runs, of whichever Worker component; Install and Restart wait for it.</summary>
+        public bool Installing => Worker.Installing;
+
+        public override bool ControlEnabled(string port) => port == "open_log" || !Installing;
+
+        // at once, not in a solution: the confirmation is a modal dialog
+        public override bool HandlesButton(string port) => port == "install";
+
+        public override void OnButton(string port)
+        {
+            if (port != "install" || Installing)
+                return;
+            var worker = Worker;
+            if (worker.Python is string python && !ConfirmReplace(python))
+                return;
+            worker.Install(log => Installer(worker, log));
+            ExpireSolution(true);
+        }
+
         public override void CreateAttributes() => m_attributes = new WorkerUi(this);
+
+        /// <summary>
+        /// A definition saved before the log output: the outputs it did not save are set aside while Grasshopper reads the saved
+        /// ones by position, so that none is reported missing, and come back after it.
+        /// </summary>
+        public override bool Read(GH_IO.Serialization.GH_IReader reader)
+        {
+            var saved = 0;
+            while (reader.ChunkExists("param_output", saved))
+                saved++;
+            var absent = Params.Output.Skip(saved).ToList();
+            foreach (var port in absent)
+                Params.UnregisterOutputParameter(port, false);
+            var read = base.Read(reader);
+            foreach (var port in absent)
+                Params.RegisterOutputParam(port);
+            return read;
+        }
 
         public override void AddedToDocument(GH_Document document)
         {
             base.AddedToDocument(document);
             Worker.StateChanged += OnStateChanged;
+            Worker.InstallChanged += Refresh;
         }
 
         public override void RemovedFromDocument(GH_Document document)
         {
+            Worker.InstallChanged -= Refresh;
             Worker.StateChanged -= OnStateChanged;
             base.RemovedFromDocument(document);
         }
@@ -53,15 +106,16 @@ namespace CompasAcoustics.Grasshopper
             var version = worker.State == WorkerState.Running
                 ? $"compas_acoustics {worker.RunningVersion}, schema ok"
                 : worker.Incompatible
-                    ? "schema mismatch: use Install Worker again"
+                    ? "schema mismatch: press Install"
                     : $"plugin {Versions.Plugin}";
-            return new[] { StateLine(worker), worker.Python ?? "no Python: use Install Worker", version };
+            return new[] { StateLine(worker), worker.Python ?? "no Python: press Install", version };
         }
 
         protected override void Solve(IGH_DataAccess access)
         {
             var worker = Worker;
-            if (Pressed("restart") && worker.State != WorkerState.Starting)
+            var (log, installing, installError) = (worker.InstallLog, worker.Installing, worker.InstallError);
+            if (Pressed("restart") && !installing && worker.State != WorkerState.Starting)
                 Task.Run(() =>
                 {
                     try
@@ -75,12 +129,29 @@ namespace CompasAcoustics.Grasshopper
                 });
             if (Pressed("open_log"))
                 OpenWorkerLog();
-            Status(StateLine(worker));
-            if (worker.LastError is string error && worker.State != WorkerState.Running)
+            Status(installing ? "installing" : StateLine(worker), log.Length > 0 ? log.Split('\n').Last() : null);
+            if (installError != null && worker.State == WorkerState.Running)
+                Warn(installError);
+            else if (installError != null)
+                Error(installError);
+            else if (worker.LastError is string error && worker.State != WorkerState.Running && !installing)
                 Warn(WorkerException.Summary(error));
             access.SetData("python", worker.Python);
             access.SetData("version", worker.State == WorkerState.Running ? worker.RunningVersion : null);
             access.SetData("running", worker.State == WorkerState.Running);
+            access.SetData("log", log);
+        }
+
+        private void Refresh()
+        {
+            try
+            {
+                Rhino.RhinoApp.InvokeOnUiThread(new Action(() => OnPingDocument()?.ScheduleSolution(100, _ => ExpireSolution(false))));
+            }
+            catch (Exception)
+            {
+                // outside Rhino (tests) there is no UI thread to solve on
+            }
         }
     }
 

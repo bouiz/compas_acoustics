@@ -64,7 +64,7 @@ _BACKING_SPREAD = 1e-6  # m: below this spread the object is taken to have a uni
 _SHALLOW_CURVE = 0.5  # the depth curve at the top band below which, with a mean s_max above _SHALLOW_S_MAX, the geometric method warns
 _SHALLOW_S_MAX = 0.05
 _LOST = "{percent:.1f} % of rays are lost after {bounces} reflections, so s may be too high: raise 'max_bounces'"
-_NO_TRIMESH = "the geometric method needs trimesh and embreex: run Install Worker or use kirchhoff"
+_NO_TRIMESH = "the geometric method needs trimesh and embreex: press Install on the Worker component or use kirchhoff"
 _GEOMETRIC_OPTIONS = inspect.signature(geometric_response)  # the options of the geometric method, and their defaults
 _LOST_LIMIT = 0.01  # the lost fraction of a source above which the geometric method warns
 

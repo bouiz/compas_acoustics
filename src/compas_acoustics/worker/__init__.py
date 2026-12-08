@@ -21,8 +21,8 @@ from pathlib import Path
 CONNECTION_ATTEMPTS = 1200
 PING_SECONDS = 0.1
 CONFIG = Path.home() / ".compas_acoustics" / "worker.json"
-# One file per running worker, {"pid", "port", "token"}, so that Install Worker can stop them before replacing the
-# environment
+# One file per running worker, {"pid", "port", "token"}, so that the Worker component's Install can stop them before
+# replacing the environment
 WORKERS = Path.home() / ".compas_acoustics" / "workers"
 TOKEN_VARIABLE = "COMPAS_ACOUSTICS_WORKER_TOKEN"
 PARENT_VARIABLE = "COMPAS_ACOUSTICS_WORKER_PARENT"
