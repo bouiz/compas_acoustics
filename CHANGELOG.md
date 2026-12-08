@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 * Added `n_jobs` to `Mono`, `Binaural` and `Ambisonics`, and to `ray_traced_run` and `directional_histograms`: the most processes the image source searches and the ray trace use, the simulating one counted, so `n_jobs=1` starts none and `n_jobs=4` at most three (`Pool(max_processes=)`). The default, None, is the count as before, one fewer than the cores as memory allows, and the responses are the same bit for bit at every value.
+* Added `air`, `energy_threshold`, `receiver_radius` and `n_jobs` to `EnergyMap.from_scene`, keyword only: the air of the rays, of the image sources and of the default duration, the tracer's threshold and receiver radius, and the most processes of the ray trace, so that a map can be traced with the settings of the simulation it goes with. With the defaults the map is the same bit for bit.
 
 ### Changed
 

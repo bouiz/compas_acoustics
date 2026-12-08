@@ -161,3 +161,105 @@ def test_the_map_round_trips_through_json():
     back = json_loads(json_dumps(m))
     assert isinstance(back, EnergyMap)
     assert np.allclose(back.spl(), m.spl(), equal_nan=True) and list(back.inside) == list(m.inside)
+
+
+def settings_scene():
+    return shoebox((9.0, 7.0, 3.5), 0.15, 0.1, [(1.5, 1.5, 1.6)])
+
+
+SETTINGS_POINTS = [[7.5, 5.5, 1.2], [4.0, 3.0, 1.2]]
+
+
+def settings_map(**kwargs):
+    return EnergyMap.from_scene(settings_scene(), SETTINGS_POINTS, n_rays=3000, duration=0.5, seed=1, **kwargs)
+
+
+def test_the_default_settings_are_the_tracers_and_the_default_air():
+    """What the map was traced with before it took them: the same map, bit for bit."""
+    from compas_acoustics.room.air import AirConditions
+
+    default = settings_map()
+    given = settings_map(air=AirConditions(), energy_threshold=1e-7, receiver_radius=0.5, n_jobs=None)
+    assert np.array_equal(given.energy, default.energy) and given.bin_size == default.bin_size
+
+
+def test_the_settings_reach_the_duration_the_rays_and_the_image_sources(monkeypatch):
+    from compas_acoustics.room import raytracing
+    from compas_acoustics.room.air import AirConditions
+    from compas_acoustics.room.geometry import RoomGeometry
+
+    durations, traces, rooms = [], [], []
+    duration, trace, to_pra = raytracing.default_duration, raytracing.directional_histograms, RoomGeometry.to_pra
+    monkeypatch.setattr(raytracing, "default_duration", lambda *args, **kwargs: durations.append(kwargs) or duration(*args, **kwargs))
+    monkeypatch.setattr(raytracing, "directional_histograms", lambda *args, **kwargs: traces.append(kwargs) or trace(*args, **kwargs))
+
+    def built(geometry, *args, **kwargs):
+        # the image sources' room is the one built without air absorption
+        if kwargs.get("air_absorption") is False:
+            rooms.append(kwargs)
+        return to_pra(geometry, *args, **kwargs)
+
+    monkeypatch.setattr(RoomGeometry, "to_pra", built)
+    air = AirConditions(temperature=10.0, humidity=30.0)
+    EnergyMap.from_scene(settings_scene(), SETTINGS_POINTS, n_rays=1000, seed=1, air=air, energy_threshold=1e-5, receiver_radius=0.3, n_jobs=1)
+    assert durations == [{"air": air}]
+    (traced,) = traces
+    assert (traced["air"], traced["energy_threshold"], traced["receiver_radius"], traced["n_jobs"]) == (air, 1e-5, 0.3, 1)
+    assert [room["air"] for room in rooms] == [air]
+
+    del durations[:], traces[:], rooms[:]
+    EnergyMap.from_scene(settings_scene(), SETTINGS_POINTS, n_rays=1000, seed=1)
+    (traced,) = traces
+    assert durations == [{"air": None}] and [room["air"] for room in rooms] == [None]
+    assert (traced["air"], traced["energy_threshold"], traced["receiver_radius"], traced["n_jobs"]) == (None, 1e-7, 0.5, None)
+
+
+def test_colder_air_delays_the_direct_sound_and_drier_air_absorbs_more_of_it():
+    from compas_acoustics.room.air import AirConditions
+
+    # no surface reflects and no ray is logged before the first reflection: the direct sound alone
+    scene = shoebox((40.0, 8.0, 6.0), 1.0, 0.0, [(1.0, 4.0, 3.0)])
+    point = [[38.0, 4.0, 3.0]]
+
+    def direct(air):
+        m = EnergyMap.from_scene(scene, point, n_rays=1000, duration=0.5, seed=1, air=air)
+        energy = m.energy[0]
+        return int(np.argmax(energy.sum(axis=0))), energy.sum(axis=1)
+
+    default_bin, default_energy = direct(None)
+    cold_bin, _ = direct(AirConditions(temperature=0.0))
+    # 37 m at 343.4 and at 331.5 m/s: 107.7 and 111.6 ms, in bins of 4 ms
+    assert (default_bin, cold_bin) == (26, 27)
+    _, dry_energy = direct(AirConditions(humidity=10.0))
+    # at 8 kHz over 37 m; at 125 Hz the air takes next to nothing in either
+    assert dry_energy[-1] < 0.7 * default_energy[-1] and dry_energy[0] == pytest.approx(default_energy[0], rel=0.02)
+
+
+def test_a_higher_energy_threshold_stops_the_rays_sooner():
+    # walls of absorption 0.15: a ray is down to half after five reflections
+    default, stopped = settings_map(), settings_map(energy_threshold=0.5)
+    late = slice(default.energy.shape[2] // 2, None)
+    assert default.energy[:, :, late].sum() > 0.0
+    assert stopped.energy[:, :, late].sum() < 0.01 * default.energy[:, :, late].sum()
+    # the image sources and the first reflections' rays are there as before
+    assert stopped.energy[:, :, :5].sum() == pytest.approx(default.energy[:, :, :5].sum(), rel=0.2)
+
+
+def test_a_smaller_receiver_is_hit_by_fewer_rays():
+    """A hundredth of the cross-section: far fewer bins hold energy, and each hit weighs more, so the total stays."""
+    default, small = settings_map(ray_spacing=None), settings_map(ray_spacing=None, receiver_radius=0.05)
+    assert np.count_nonzero(small.energy) < 0.5 * np.count_nonzero(default.energy)
+    assert 0.5 * default.energy.sum() < small.energy.sum() < 2.0 * default.energy.sum()
+
+
+def test_the_map_does_not_depend_on_n_jobs_and_refuses_a_wrong_one(monkeypatch):
+    from compas_acoustics.room import processes
+    from compas_acoustics.room import raytracing
+
+    default = settings_map()
+    monkeypatch.setattr(processes.subprocess, "Popen", lambda *args, **kwargs: pytest.fail("process started"))
+    # what is left after the first part would go to processes however short it is
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+    assert np.array_equal(settings_map(n_jobs=1).energy, default.energy)
+    with pytest.raises(ValueError, match="n_jobs must be None or an int of 1 or more"):
+        settings_map(n_jobs=0)

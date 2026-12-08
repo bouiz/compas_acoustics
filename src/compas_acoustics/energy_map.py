@@ -107,7 +107,23 @@ class EnergyMap(_PackageDtype, Data):
         return np.arange(count) * per * self.bin_size, levels
 
     @classmethod
-    def from_scene(cls, scene, points, source_index=None, n_rays=None, image_source_order=1, duration=None, air_absorption=True, seed=True, ray_spacing=1.0) -> "EnergyMap":
+    def from_scene(
+        cls,
+        scene,
+        points,
+        source_index=None,
+        n_rays=None,
+        image_source_order=1,
+        duration=None,
+        air_absorption=True,
+        seed=True,
+        ray_spacing=1.0,
+        *,
+        air=None,
+        energy_threshold=1e-7,
+        receiver_radius=0.5,
+        n_jobs=None,
+    ) -> "EnergyMap":
         """The energy map of ``scene``'s sources at ``points``.
 
         Points outside the room or inside a closed obstacle are left out with one ``UserWarning``.
@@ -133,13 +149,29 @@ class EnergyMap(_PackageDtype, Data):
             interpolated to the others from the four nearest by inverse squared distance; None traces them to every
             point. The image sources are computed at every point. The package's choice: a run costs rays times
             receivers.
+        air : :class:`compas_acoustics.room.air.AirConditions`, optional
+            The speed of sound of the rays and the image sources and, with ``air_absorption``, their ISO 9613-1
+            absorption, and the air of the default ``duration``; default ``AirConditions()``.
+        energy_threshold : float, default=1e-7
+            The product of its reflections in its least absorbed band at which a ray stops, as
+            :class:`compas_acoustics.Mono`'s ``energy_thres``.
+        receiver_radius : float, default=0.5
+            Of the sphere that detects the rays at each traced point, in metres, as :class:`compas_acoustics.Mono`'s.
+            The default ``n_rays`` is counted for 0.5 m (:func:`map_rays`) whatever the radius.
+        n_jobs : int, optional
+            The most processes the ray trace uses, this one counted, as :class:`compas_acoustics.Mono`'s: 1 traces
+            in it alone. Default None: one fewer than the cores beside it, as memory allows. The map does not
+            depend on it.
         """
         from compas_acoustics.room.geometry import RoomGeometry
+        from compas_acoustics.room.processes import _max_processes
         from compas_acoustics.room.raytracing import default_duration
         from compas_acoustics.simulation_methods.base import _seed
 
         if image_source_order < 1:
             raise ValueError(f"image_source_order must be 1 or more, got {image_source_order!r}")
+        # checked here, so a wrong value fails before any work
+        _max_processes(n_jobs)
         if source_index is None:
             sources = list(scene.sources)
         else:
@@ -155,7 +187,7 @@ class EnergyMap(_PackageDtype, Data):
         if not inside.all():
             warnings.warn(f"{int((~inside).sum())} of {len(points)} points are outside the room or inside an obstacle and are left out.", UserWarning, stacklevel=2)
         if duration is None:
-            duration = default_duration(geometry, air_absorption)
+            duration = default_duration(geometry, air_absorption, air=air)
         bands = np.asarray(Defaults().DEFAULT_FREQUENCY_BANDS, dtype=float)
 
         if n_rays is None:
@@ -163,10 +195,11 @@ class EnergyMap(_PackageDtype, Data):
         fs = int(scene.sampling_rate)
         mapped = points[inside]
         receivers = mapped if ray_spacing is None else _ray_receivers(mapped, ray_spacing)
-        rays, bin_size = _ray_energy(geometry, sources, receivers, fs, image_source_order, duration, n_rays, air_absorption, _seed(seed), bands)
+        tracer = dict(air=air, energy_threshold=energy_threshold, receiver_radius=receiver_radius, n_jobs=n_jobs)
+        rays, bin_size = _ray_energy(geometry, sources, receivers, fs, image_source_order, duration, n_rays, air_absorption, _seed(seed), bands, tracer)
         if receivers is not mapped:
             rays = _interpolate(receivers, rays, mapped)
-        early = _image_source_energy(geometry, sources, mapped, fs, image_source_order, air_absorption, bands, rays.shape[2], bin_size)
+        early = _image_source_energy(geometry, sources, mapped, fs, image_source_order, air_absorption, bands, rays.shape[2], bin_size, air)
         energy = np.zeros((len(points), len(bands), rays.shape[2]))
         energy[inside] = rays + early
         result = cls(points, inside, bands, bin_size, energy)
@@ -214,9 +247,11 @@ def _level_weights(source) -> np.ndarray:
     return np.array([10.0 ** ((spl + 20.0 * np.log10(4.0 * np.pi)) / 10.0) for spl in np.asarray(source.spl, dtype=float)])
 
 
-def _ray_energy(geometry, sources, mics, fs, order, duration, n_rays, air_absorption, seed, bands) -> np.ndarray:
+def _ray_energy(geometry, sources, mics, fs, order, duration, n_rays, air_absorption, seed, bands, tracer=None) -> np.ndarray:
     """The rays' energy from ``order`` on at every microphone, weighted by each source's level, (m, b, bins), and the
-    tracer's bin size in seconds."""
+    tracer's bin size in seconds. ``tracer`` holds further arguments of
+    :func:`~compas_acoustics.room.raytracing.directional_histograms`: ``air``, ``energy_threshold``,
+    ``receiver_radius`` and ``n_jobs``."""
     from compas_acoustics.room.pra import source_to_pra
     from compas_acoustics.room.raytracing import directional_histograms
     from compas_acoustics.worker import jobs
@@ -237,6 +272,7 @@ def _ray_energy(geometry, sources, mics, fs, order, duration, n_rays, air_absorp
         n_rays=n_rays,
         air_absorption=air_absorption,
         seed=seed,
+        **(tracer or {}),
     )
     # one room's bands and bins for every histogram
     first = histograms[0][0]
@@ -249,16 +285,17 @@ def _ray_energy(geometry, sources, mics, fs, order, duration, n_rays, air_absorp
     return total, first.bin_size
 
 
-def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, bands, n_bins, bin_size) -> np.ndarray:
+def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, bands, n_bins, bin_size, air=None) -> np.ndarray:
     """The direct sound and image sources up to ``order`` at every microphone, weighted by each source's level,
     (m, b, bins).
 
     The room is built for ray tracing, as the rays' run is, so an image carries its specular part ``prod sqrt(1 - s)``
-    and the rays the scattered rest.
+    and the rays the scattered rest. ``air`` (default ``AirConditions()``) gives the speed of sound and, with
+    ``air_absorption``, the absorption.
     """
     import pyroomacoustics as pra
 
-    from compas_acoustics.room.air import AirConditions
+    from compas_acoustics.room.air import air_or_default
     from compas_acoustics.room.pra import source_to_pra
     from compas_acoustics.room.reflections import first_of_each_position
     from compas_acoustics.worker import jobs
@@ -267,7 +304,7 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
     if not len(mics):
         return total
     jobs.progress("energy map: image sources")
-    room = geometry.to_pra(fs, order, ray_tracing=True, air_absorption=False)
+    room = geometry.to_pra(fs, order, ray_tracing=True, air_absorption=False, air=air)
     pra_sources = [source_to_pra(s) for s in sources]
     for source in pra_sources:
         room.add_soundsource(source)
@@ -275,7 +312,7 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
     room.image_source_model()
     centres = np.asarray(room.octave_bands.centers, dtype=float)
     index = [int(np.argmin(np.abs(centres - f))) for f in bands]
-    air = AirConditions().air_attenuation(bands) if air_absorption else np.zeros(len(bands))
+    attenuation = air_or_default(air).air_attenuation(bands) if air_absorption else np.zeros(len(bands))
     c = float(room.c)
     for s, (source, pra_source) in enumerate(zip(sources, room.sources)):
         images = np.asarray(pra_source.images, dtype=float)
@@ -298,7 +335,7 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
                     degrees=False,
                 )
                 gain = gain * np.asarray(response, dtype=float).reshape(1, -1) ** 2
-            energy = gain * np.exp(-np.outer(air, distance)) / (16.0 * np.pi**2 * distance**2)
+            energy = gain * np.exp(-np.outer(attenuation, distance)) / (16.0 * np.pi**2 * distance**2)
             bins = np.minimum((distance / c / bin_size).astype(int), n_bins - 1)
             for b in range(len(bands)):
                 np.add.at(total[m, b], bins, energy[b] * weights[b])
