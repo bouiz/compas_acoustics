@@ -123,6 +123,22 @@ viewer.show()
 
 ![The room, the table, the source and the receiver in the COMPAS viewer](scene.png)
 
+The viewer shows what we drew, not whether it holds together. `check_scene` looks for what a simulation would run
+into and changes nothing: edges that leave gaps in the room, faces drawn twice or wound the wrong way, boundary
+surfaces that stand free, and sources or receivers closer than 10 cm to a surface. It returns one issue per kind
+found, each with its locations as points and polylines, and gives each as a warning. Here it finds none.
+
+```python
+from compas_acoustics.room import check_scene
+
+for issue in check_scene(scene):
+    print(issue.kind, issue.count, issue.points)
+```
+
+`check_scene(scene, thorough=True)` also traces rays from the sources and receivers, to find surfaces between them,
+rays that leave the room and parts of it no ray reaches; it takes longer on large models. `scene.simulate(method,
+check=True)` runs the same checks as warnings before it simulates.
+
 ### Sixth step: simulate and analyse
 
 The scene is ready, so we can simulate it. The `Mono` method returns one room impulse response for each

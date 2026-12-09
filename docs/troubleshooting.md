@@ -78,6 +78,17 @@ one, which is slower.*
 **Fix:** none is needed for the result: the worker or script does what is left itself and gives the same responses,
 more slowly. The rest of that simulation runs without extra processes.
 
+## "The boundary surfaces do not close a volume"
+
+**Symptom:** a simulation warns that the boundary surfaces do not close a volume, and names the first open or
+non-manifold edge.
+
+**Cause:** surfaces with the boundary role leave a gap, meet three at an edge, or one of them stands free in the room.
+
+**Fix:** list every such place with `compas_acoustics.room.check_scene(scene)`: each issue gives its locations as
+points and polylines. Close the gaps (faces that meet must share their edge, to within 1 mm), and give free-standing
+surfaces `role="obstacle"`.
+
 ## A simulation uses a lot of memory
 
 **Symptom:** memory use is high while Binaural or Ambisonics renders.
