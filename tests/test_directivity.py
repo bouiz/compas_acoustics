@@ -13,6 +13,7 @@ from compas.data import json_loads
 
 from compas_acoustics import AcousticMaterial
 from compas_acoustics import AcousticObjectsLibrary
+from compas_acoustics import EnergyMap
 from compas_acoustics import Mono
 from compas_acoustics import RayField
 from compas_acoustics import Receiver
@@ -371,6 +372,40 @@ def test_the_hybrid_hears_a_sampled_cardioid_as_the_named_cardioid(tmp_path):
     pytest.importorskip("pyFDN")
     pytest.importorskip("spharpy")
     assert worst(hybrid_early_bands(tmp_path)) < 0.5
+
+
+def energy_map_levels(tmp_path) -> list:
+    """``(named dB, measured dB)`` of the map of a cardioid at each point and band."""
+    file = pattern_file(tmp_path / "cardioid_map.sofa", cardioid, n=5000)
+    points = [[1.0 + 1.0 * i, 1.0 + 1.0 * j, 1.2] for i in range(8) for j in range(6)]
+    settings = dict(n_rays=20000, duration=0.6, seed=7)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        named = EnergyMap.from_scene(scene("cardioid"), points, **settings).spl()
+        turned = EnergyMap.from_scene(scene(file), points, **settings).spl()
+    return list(zip(named.ravel().tolist(), turned.ravel().tolist()))
+
+
+def test_an_energy_map_takes_a_measured_pattern(tmp_path):
+    rows = energy_map_levels(tmp_path)
+    assert len(rows) == 48 * len(Defaults().DEFAULT_FREQUENCY_BANDS)
+    assert worst(rows) < 0.5
+
+
+def test_an_energy_map_takes_a_pattern_with_a_spectrum(tmp_path):
+    v = fibonacci(1000)
+    file = write_sofa(tmp_path / "banded.sofa", v, banded_irs(v))
+    # in front of and behind the source, 2 m away: the direct sound carries the level there
+    points = [[4.0, 6.0, 1.5], [4.0, 2.0, 1.5]]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        levels = EnergyMap.from_scene(scene(file), points, n_rays=20000, duration=0.6, seed=7).spl()
+    bands = [float(f) for f in Defaults().DEFAULT_FREQUENCY_BANDS]
+    front_to_back = levels[0] - levels[1]
+    # omnidirectional at 125 Hz, a cardioid at 8 kHz
+    assert abs(front_to_back[bands.index(125.0)]) < 0.5
+    assert front_to_back[bands.index(8000.0)] > 6.0
+    assert np.all(np.diff(front_to_back) > -0.5)
 
 
 def ray_field_shares(tmp_path) -> list:

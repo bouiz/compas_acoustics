@@ -258,6 +258,7 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
     """
     import pyroomacoustics as pra
 
+    from compas_acoustics.directivity import band_gains
     from compas_acoustics.room.air import AirConditions
     from compas_acoustics.room.pra import source_to_pra
     from compas_acoustics.room.reflections import first_of_each_position
@@ -290,7 +291,11 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
             visible = visible[first_of_each_position(images[:, visible], geometry)]
             distance = np.linalg.norm(images[:, visible] - mic[:, np.newaxis], axis=0)
             gain = damping[index][:, visible] ** 2
-            if pra_source.directivity is not None:
+            if getattr(pra_source.directivity, "is_impulse_response", False):
+                # a measured pattern answers with impulse responses: its gain per band, (b, images)
+                emitted = np.asarray(pra_source.directions[m], dtype=float)[:, visible]
+                gain = gain * band_gains(pra_source.directivity, emitted, bands).T ** 2
+            elif pra_source.directivity is not None:
                 emitted = np.asarray(pra_source.directions[m], dtype=float)[:, visible]
                 response = pra_source.directivity.get_response(
                     azimuth=np.arctan2(emitted[1], emitted[0]),
