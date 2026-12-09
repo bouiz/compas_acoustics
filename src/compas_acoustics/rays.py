@@ -311,8 +311,9 @@ class RayField(_PackageDtype, Data):
         """Trace rays through the scene, for display.
 
         Directions follow the energy of each source's first-order pattern, ``(p + (1 - p) cos(theta))^2``, on a
-        Fibonacci lattice; ``direction`` and ``angle`` put all ``n_rays`` into a cone. The scattered rays are the
-        package's own illustration, not the scattering of the simulation methods: a hit with coefficient ``s`` spawns
+        Fibonacci lattice, or the broadband energy of its measured pattern; ``direction`` and ``angle`` put all
+        ``n_rays`` into a cone. The scattered rays are the package's own illustration, not the scattering of the
+        simulation methods: a hit with coefficient ``s`` spawns
         ``round(s * scatter_density)`` rays, cosine-weighted within ``90 s`` degrees of the axis
         ``(1 - s) specular + s normal``, sharing ``s`` of the ray's energy. Absorption and scattering are means over the
         octave grid of :meth:`RoomGeometry.to_pra` (from 62.5 Hz, nine bands at 48 kHz), not the seven material bands.
@@ -616,8 +617,8 @@ def _source_directions(source, cone, angle: Optional[float], n_rays: int):
 
     from compas_acoustics.room.pra import CARDIOID_P
 
-    if source.directivity not in CARDIOID_P:
-        raise ValueError(f"Directivity '{source.directivity}' is not supported.")
+    if not isinstance(source.directivity, str) or source.directivity not in CARDIOID_P:
+        return _measured_directions(source, cone, angle, n_rays)
     p = CARDIOID_P[source.directivity]
     if cone is None:
         if p == 1.0:
@@ -632,10 +633,34 @@ def _source_directions(source, cone, angle: Optional[float], n_rays: int):
     weights = (p + (1.0 - p) * candidates @ (facing / np.linalg.norm(facing))) ** 2
     if weights.sum() <= 0.0:
         return _cone_sampling(cone, angle, n_rays)
+    return _thinned(candidates, weights, n_rays)
+
+
+def _thinned(candidates, weights, n_rays: int):
+    """``n_rays`` of the ``candidates`` (n, 3) with the density of ``weights`` (n,), which do not sum to zero."""
     # systematic resampling along the lattice, which runs from the axis outwards
     cumulative = np.cumsum(weights) / weights.sum()
     picks = np.searchsorted(cumulative, (np.arange(n_rays) + 0.5) / n_rays)
     return candidates[np.minimum(picks, len(candidates) - 1)]
+
+
+def _measured_directions(source, cone, angle: Optional[float], n_rays: int):
+    """The ``n_rays`` unit directions (n_rays, 3) of a source with a measured pattern (a SOFA file or a pyroomacoustics
+    directivity; an unknown name raises): the lattice of the cone, if given, or of the sphere about the source's
+    facing, 64 candidates per ray (the package's choice), thinned to the pattern's broadband energy."""
+    from compas_acoustics.directivity import broadband_energy
+    from compas_acoustics.room.pra import directivity_to_pra
+
+    pattern = directivity_to_pra(source.directivity, source.direction)
+    n = n_rays * 64
+    if cone is None:
+        candidates = _spiral(source.direction, 1.0 - (np.arange(n) + 0.5) / n * 2.0, "A source's 'direction'")
+    else:
+        candidates = _cone_sampling(cone, angle, n)
+    weights = broadband_energy(pattern, candidates.T)
+    if weights.sum() <= 0.0:
+        return candidates[::64]
+    return _thinned(candidates, weights, n_rays)
 
 
 def _pattern_sampling(axis, p: float, n_rays: int):
