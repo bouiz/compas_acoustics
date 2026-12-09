@@ -14,6 +14,14 @@ from compas_acoustics.source import Source
 __all__ = ["ImpulseResponse"]
 
 
+def _directivity_label(directivity):
+    """A source's directivity in a response's metadata: its pattern name or file path, or the type of a directivity
+    object in angle brackets, which is not stored and which no pattern is called."""
+    if directivity is None or isinstance(directivity, str):
+        return directivity
+    return f"<{type(directivity).__name__}>"
+
+
 class ImpulseResponse(_PackageDtype, Data):
     """An impulse response between a source and a receiver, stored at its raw level.
 
@@ -192,7 +200,7 @@ class ImpulseResponse(_PackageDtype, Data):
             "source": {
                 "name": self.source.name,
                 "position": [float(v) for v in self.source.position],
-                "directivity": getattr(self.source, "directivity", None),
+                "directivity": _directivity_label(getattr(self.source, "directivity", None)),
                 "direction": [float(v) for v in self.source.direction],
                 "sound_file": getattr(self.source, "sound_file", None),
             },

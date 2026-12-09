@@ -228,7 +228,7 @@ def _ray_energy(geometry, sources, mics, fs, order, duration, n_rays, air_absorp
     jobs.progress("energy map: rays")
     histograms = directional_histograms(
         geometry,
-        [source_to_pra(s) for s in sources],
+        [source_to_pra(s, fs) for s in sources],
         mics.T,
         fs,
         [np.array([[1.0, 0.0, 0.0]])] * len(mics),
@@ -268,7 +268,7 @@ def _image_source_energy(geometry, sources, mics, fs, order, air_absorption, ban
         return total
     jobs.progress("energy map: image sources")
     room = geometry.to_pra(fs, order, ray_tracing=True, air_absorption=False)
-    pra_sources = [source_to_pra(s) for s in sources]
+    pra_sources = [source_to_pra(s, fs) for s in sources]
     for source in pra_sources:
         room.add_soundsource(source)
     room.add_microphone_array(pra.MicrophoneArray(mics.T, fs))

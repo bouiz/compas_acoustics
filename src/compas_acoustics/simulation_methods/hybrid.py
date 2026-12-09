@@ -302,7 +302,7 @@ class _HybridMethod(SimulationMethod):
         n_rays = self._rays(room.get_volume(), float(room.c), grid)
         histograms = directional_histograms(
             geometry,
-            [source_to_pra(source) for source in context.sources],
+            [source_to_pra(source, context.sampling_rate) for source in context.sources],
             points_to_array([receiver.position for receiver in context.receivers]),
             context.sampling_rate,
             directions,
@@ -335,7 +335,13 @@ class _HybridMethod(SimulationMethod):
         eyring_rt = None if references is None else float(predicted_rt(geometry, air_absorption=air_absorption, air=air, warn=False).max())
         inputs = []
         for s, source in enumerate(context.sources):
-            directivity = None if source.directivity == "omnidirectional" else directivity_to_pra(source.directivity, source.direction)
+            directivity = None if isinstance(source.directivity, str) and source.directivity == "omnidirectional" else directivity_to_pra(source.directivity, source.direction, fs)
+            if self.diffraction is not None and getattr(directivity, "is_impulse_response", False):
+                warnings.warn(
+                    f"Source '{source.name}' has a measured directivity, which the diffracted paths do not take: they radiate omnidirectionally.",
+                    UserWarning,
+                    stacklevel=4,
+                )
             for m, receiver in enumerate(context.receivers):
                 key = context.key(source, receiver)
                 pair = Pair(
@@ -426,7 +432,7 @@ class _HybridMethod(SimulationMethod):
         """The room for the image source search, with every source and receiver, not yet searched."""
         room = geometry.to_pra(context.sampling_rate, self.image_source_order, ray_tracing=ray_tracing, air_absorption=False, air=air)
         for source in context.sources:
-            room.add_soundsource(source_to_pra(source))
+            room.add_soundsource(source_to_pra(source, context.sampling_rate))
         room.add_microphone_array(points_to_array([receiver.position for receiver in context.receivers]))
         return room
 

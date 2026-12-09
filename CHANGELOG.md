@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added measured source directivities (`compas_acoustics.directivity`): `Source.directivity` also takes the path of a SOFA file of impulse responses measured around the source, turned to the source's `direction`, or a pyroomacoustics `MeasuredDirectivity` or `CardioidFamily`. `Mono`, `EnergyMap` and `RayField` apply the pattern, and `Binaural` and `Ambisonics` apply it per octave band to the image sources; their diffracted paths do not take a measured pattern and say so in a warning. A name and a file path are serialised with the source and accepted by the worker's `make_source`. The named patterns give the responses they gave.
+
 ### Changed
 
 * The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.
