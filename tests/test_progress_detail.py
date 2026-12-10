@@ -1,7 +1,16 @@
 """The finer counts of :func:`compas_acoustics.worker.jobs.detail`: only for ``reporting(callback, detail=True)``, never
 recorded by the worker's job, counted in items that only grow to their total wherever the work runs, and with the
-responses and the coarse stages unchanged."""
+responses and the coarse stages unchanged.
 
+Every run here traces in this process. A test that gives the pool work runs in a pytest of its own with a time limit
+(:func:`in_a_subprocess`): the pool waits for each result its processes took, with no limit of its own.
+"""
+
+import functools
+import os
+import re
+import subprocess
+import sys
 import time
 import warnings
 
@@ -30,6 +39,47 @@ WALL = AcousticMaterial("wall", 0.2, 0.1)
 MICS = np.array([[5.5, 2.4, 1.2], [6.0, 2.8, 1.5]]).T
 DIRECTIONS = [np.eye(3), -np.eye(3)]
 N_SOURCES = 3
+# How long a test that gives the pool work may take, in its own pytest, in seconds
+POOL_SECONDS = 300
+_CHILD = "COMPAS_ACOUSTICS_TEST_POOL_CHILD"
+# The pool's warning when its processes failed and the work runs here instead
+FALLBACK = re.escape(processes._FAILED.split("{}")[0])
+
+
+@pytest.fixture(autouse=True)
+def in_this_process(monkeypatch):
+    """Every run traces in this process unless a test asks for processes, however slow the machine."""
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", float("inf"))
+
+
+def in_a_subprocess(test):
+    """Runs ``test``, which takes ``request``, in a pytest of its own that may take ``POOL_SECONDS`` at most: a pool
+    that never returns fails the test instead of hanging the run. Its processes stop with that pytest."""
+
+    @functools.wraps(test)
+    def bounded(*args, **kwargs):
+        if os.environ.get(_CHILD):
+            return test(*args, **kwargs)
+        request = kwargs["request"]
+        done = subprocess.run(
+            [sys.executable, "-m", "pytest", request.node.nodeid, "-q", "-p", "no:cacheprovider", "-p", "no:xdist"],
+            cwd=str(request.config.rootpath),
+            env=dict(os.environ, **{_CHILD: "1"}),
+            capture_output=True,
+            text=True,
+            timeout=POOL_SECONDS,
+        )
+        if done.returncode == 0 and " skipped" in done.stdout and " passed" not in done.stdout:
+            pytest.skip("skipped in its own pytest")
+        assert done.returncode == 0 and " passed" in done.stdout, (done.stdout + done.stderr)[-3000:]
+
+    return bounded
+
+
+def needs_the_hybrid():
+    """The hybrid methods import pyFDN and spharpy, which Python < 3.11 lacks."""
+    pytest.importorskip("pyFDN")
+    pytest.importorskip("spharpy")
 
 
 def scene():
@@ -101,12 +151,6 @@ def coarse_with_and_without_detail(monkeypatch, simulate):
 
 
 @pytest.fixture
-def here(monkeypatch):
-    """Everything traced and searched in this process."""
-    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", 1e9)
-
-
-@pytest.fixture
 def in_processes(monkeypatch):
     """What is left after the first part goes to processes however short it is."""
     if not processes.can_start():
@@ -155,7 +199,7 @@ def test_detail_is_not_recorded_by_the_job_nor_checks_for_a_cancel():
     assert reports == [("simulating", 0, 2), ("ray tracing", 1, 8), ("simulating", 1, 2)]
 
 
-def test_the_rays_and_searches_are_counted_here(here):
+def test_the_rays_and_searches_are_counted_here():
     reports = []
     with reporting(lambda *report: reports.append(report), detail=True):
         run()
@@ -163,7 +207,8 @@ def test_the_rays_and_searches_are_counted_here(here):
     assert_counted(reports, "image sources", N_SOURCES)
 
 
-def test_the_rays_and_searches_are_counted_in_processes(in_processes):
+@in_a_subprocess
+def test_the_rays_and_searches_are_counted_in_processes(request, in_processes):
     reports = []
     with reporting(lambda *report: reports.append(report), detail=True):
         run()
@@ -171,7 +216,8 @@ def test_the_rays_and_searches_are_counted_in_processes(in_processes):
     assert_counted(reports, "image sources", N_SOURCES)
 
 
-def test_a_pool_that_runs_counts_every_part_from_0(in_processes):
+@in_a_subprocess
+def test_a_pool_that_runs_counts_every_part_from_0(request, in_processes):
     """The second run of a pool traces no part here first; it searches nothing, as a longer run of Mono."""
     with processes.Pool() as pool:
         first = run(pool=pool)
@@ -183,7 +229,8 @@ def test_a_pool_that_runs_counts_every_part_from_0(in_processes):
     assert [r for r in reports if r[0] == "image sources"] == []
 
 
-def test_where_the_processes_fail_the_counts_go_on_from_where_they_stood(monkeypatch, in_processes):
+@in_a_subprocess
+def test_where_the_processes_fail_the_counts_go_on_from_where_they_stood(request, monkeypatch, in_processes):
     monkeypatch.setattr(processes, "_WORK", "raise SystemExit('no such module')")
     reports = []
     with pytest.warns(UserWarning, match="no such module"), reporting(lambda *report: reports.append(report), detail=True):
@@ -192,17 +239,28 @@ def test_where_the_processes_fail_the_counts_go_on_from_where_they_stood(monkeyp
     assert_counted(reports, "image sources", N_SOURCES)
 
 
-@pytest.mark.parametrize("where", ["here", "in processes"])
-def test_the_responses_do_not_depend_on_the_callback(monkeypatch, where):
-    if where == "in processes" and not processes.can_start():
-        pytest.skip("no processes can start here")
-    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", 1e9 if where == "here" else -1.0)
+def test_the_responses_do_not_depend_on_the_callback():
     alone = run()
     with reporting(lambda *report: None, detail=True):
         assert_same(run(), alone)
 
 
-def test_the_coarse_stages_do_not_depend_on_the_callback(monkeypatch, in_processes):
+@in_a_subprocess
+def test_the_responses_in_processes_do_not_depend_on_the_callback(request, monkeypatch):
+    alone = run()
+    if not processes.can_start():
+        pytest.skip("no processes can start here")
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+    given, work = [], processes.Pool.work
+    monkeypatch.setattr(processes.Pool, "work", lambda pool, job, tasks: given.append(tasks) or work(pool, job, tasks))
+    with warnings.catch_warnings(), reporting(lambda *report: None, detail=True):
+        warnings.filterwarnings("error", message=FALLBACK, category=UserWarning)
+        assert_same(run(), alone)
+    assert given, "no task went to a process"
+
+
+@in_a_subprocess
+def test_the_coarse_stages_do_not_depend_on_the_callback(request, monkeypatch, in_processes):
     without, coarse, fine = coarse_with_and_without_detail(monkeypatch, lambda: scene().simulate(Mono(image_source_order=2, n_rays=2000, duration=0.3, seed=3)))
     assert coarse == without
     assert_counted(fine, "ray tracing", N_SOURCES * PARTS)
@@ -221,7 +279,8 @@ def gone(pid, seconds=5.0):
     return not process_is_alive(pid)
 
 
-def test_a_detail_callback_that_raises_stops_the_processes(monkeypatch, tmp_path, in_processes):
+@in_a_subprocess
+def test_a_detail_callback_that_raises_stops_the_processes(request, monkeypatch, tmp_path, in_processes):
     monkeypatch.setattr(processes, "_WORK", SAYS_WHICH)
     monkeypatch.setattr(processes.tempfile, "tempdir", str(tmp_path))
     supervisors, start = [], processes.Pool._start
@@ -236,7 +295,7 @@ def test_a_detail_callback_that_raises_stops_the_processes(monkeypatch, tmp_path
 
     # a wait that did not stop would warn as its processes are killed and run it all here
     with pytest.raises(Cancelled), warnings.catch_warnings(), reporting(stop_once_a_process_traced, detail=True):
-        warnings.simplefilter("error", UserWarning)
+        warnings.filterwarnings("error", message=FALLBACK, category=UserWarning)
         run()
     assert stopped
     (supervisor,) = supervisors
@@ -246,7 +305,7 @@ def test_a_detail_callback_that_raises_stops_the_processes(monkeypatch, tmp_path
     assert [p.name for p in tmp_path.iterdir() if not p.name.startswith("pid")] == []
 
 
-def test_a_retrace_counts_the_rays_again_from_0(monkeypatch, here):
+def test_a_retrace_counts_the_rays_again_from_0(monkeypatch):
     """Mono traces again, longer, where its response ends before 2/3 of its decay: a second count of the rays."""
     from compas_acoustics.simulation_methods import pra
 
@@ -265,7 +324,8 @@ def test_a_retrace_counts_the_rays_again_from_0(monkeypatch, here):
     assert [done for stage, done, _ in reports if stage == "image sources"] == list(range(1, len(s.sources) + 1))
 
 
-def test_the_steps_of_the_pairs_are_counted_for_the_pair_furthest_behind(monkeypatch):
+def test_the_steps_of_the_pairs_are_counted_for_the_pair_furthest_behind():
+    needs_the_hybrid()
     from compas_acoustics.simulation_methods.hybrid import _Steps
 
     reports = []
@@ -289,18 +349,29 @@ def hybrid_scene():
 
 
 def ambisonics():
+    """The settings of upstream's check that pairs rendered on threads are each as rendered alone."""
     from compas_acoustics.simulation_methods import Ambisonics
 
-    return Ambisonics(tail="eyring", late_envelope=False, image_source_order=2, seed=1)
+    return Ambisonics(tail="eyring", seed=0, image_source_order=2, duration=0.5)
+
+
+def assert_same_responses(found, expected):
+    """Pair by pair, in the pairs' order (each scene names its pairs anew), with the difference in the message."""
+    assert len(found) == len(expected)
+    for i, (ir, other) in enumerate(zip(found.values(), expected.values())):
+        a, b = ir.ir, other.ir
+        difference = np.abs(a - b).max() / np.abs(b).max() if a.shape == b.shape else f"shape {a.shape} against {b.shape}"
+        assert a.shape == b.shape and np.array_equal(a, b), f"pair {i}: {difference}"
 
 
 def test_prepare_announces_its_steps_and_returns_the_same_lines():
-    pytest.importorskip("pyFDN")
+    """Each pair prepared twice, with and without ``on_step``, one pair at a time."""
+    needs_the_hybrid()
     from compas_acoustics.hybrid import synthesis
+    from compas_acoustics.simulation_methods import hybrid as module
 
     method, s = ambisonics(), hybrid_scene()
     cores, prepare = [], synthesis.prepare
-    import compas_acoustics.simulation_methods.hybrid as module
 
     def recorded(*args, **kwargs):
         steps = []
@@ -312,6 +383,7 @@ def test_prepare_announces_its_steps_and_returns_the_same_lines():
 
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(module, "prepare", recorded)
+        patch.setattr(module, "_pair_threads", lambda *args: 1)
         s.simulate(method)
     assert len(cores) == 3
     for steps, with_steps, without in cores:
@@ -320,7 +392,12 @@ def test_prepare_announces_its_steps_and_returns_the_same_lines():
 
 
 def test_the_hybrid_reports_the_steps_of_its_pairs_and_its_stages_and_responses_stay(monkeypatch):
-    pytest.importorskip("pyFDN")
+    """The pairs rendered one at a time: the responses are compared bit for bit, which upstream guarantees for pairs
+    rendered alone, and the steps are still counted per pair."""
+    needs_the_hybrid()
+    from compas_acoustics.simulation_methods import hybrid
+
+    monkeypatch.setattr(hybrid, "_pair_threads", lambda *args: 1)
     alone = hybrid_scene().simulate(ambisonics())
     responses = []
     without, coarse, fine = coarse_with_and_without_detail(monkeypatch, lambda: responses.append(hybrid_scene().simulate(ambisonics())))
@@ -330,15 +407,12 @@ def test_the_hybrid_reports_the_steps_of_its_pairs_and_its_stages_and_responses_
         assert_counted(fine, f"simulating: {step}", 3)
     steps = [stage for stage, _, _ in fine if stage.startswith("simulating: ")]
     assert list(dict.fromkeys(steps)) == ["simulating: early reflections", "simulating: late reverberation", "simulating: ambisonic rendering"]
-    # each scene names its pairs anew: the responses are compared in the pairs' order
     for found in responses:
-        assert len(found) == len(alone)
-        for ir, expected in zip(found.values(), alone.values()):
-            assert np.array_equal(ir.ir, expected.ir)
+        assert_same_responses(found, alone)
 
 
 def test_a_detail_callback_that_raises_stops_the_hybrid():
-    pytest.importorskip("pyFDN")
+    needs_the_hybrid()
 
     def stop_at_a_step(stage, done, of):
         if stage.startswith("simulating: "):
