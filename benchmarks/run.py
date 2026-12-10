@@ -105,6 +105,11 @@ def missing_for(method):
     return f"needs {', '.join(missing)}" if missing else None
 
 
+def method_class(method):
+    """The class of ``method``, looked up by itself: below Python 3.11, merely reading ``ca.Ambisonics`` raises."""
+    return getattr(ca, {"mono": "Mono", "ambisonics": "Ambisonics"}[method])
+
+
 def digest(arrays):
     """SHA-256 of the shapes and the float64 values of the arrays, in the order given."""
     sha = hashlib.sha256()
@@ -135,7 +140,7 @@ def simulate(case):
         energy_map = ca.EnergyMap.from_scene(scene, points, **settings)
         seconds = time.perf_counter() - start
         return {"seconds": seconds, "sha256": digest([energy_map.energy]), "receivers": len(points)}
-    method = {"mono": ca.Mono, "ambisonics": ca.Ambisonics}[case.method](**settings)
+    method = method_class(case.method)(**settings)
     start = time.perf_counter()
     responses = scene.simulate(method)
     seconds = time.perf_counter() - start

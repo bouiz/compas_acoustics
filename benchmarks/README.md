@@ -53,7 +53,7 @@ how many repeats were run and whether the machine was otherwise idle. A change t
 * **Time** is that of the `Scene.simulate` or `EnergyMap.from_scene` call, including the start of the processes the
   library uses. Imports and building the scene are not counted.
 * **Peak memory** is the highest of the samples, taken every 0.1 s, of the resident set (Windows: working set) of the
-  process and of every process it started, added up. Shared pages count once per process, and a shorter spike can be
+  process and of every process it started, added up. Linux and macOS need `ps`. Shared pages count once per process, and a shorter spike can be
   missed.
 * **Result** is the SHA-256 of the float64 values of the responses before normalisation, in the order of source and
   receiver names, or of the energy map's array. Every case is seeded with 42, so repeats on one machine give one hash;
