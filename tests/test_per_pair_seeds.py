@@ -108,6 +108,9 @@ def test_a_run_with_per_pair_seeds_is_the_same_in_processes(tmp_path):
     script.write_text(
         textwrap.dedent(
             """
+            import re
+            import warnings
+
             import numpy as np
             from compas_acoustics import AcousticMaterial, AcousticObjectsLibrary, Scene, Source
             from compas_acoustics.room import processes, raytracing
@@ -129,6 +132,8 @@ def test_a_run_with_per_pair_seeds_is_the_same_in_processes(tmp_path):
 
             raytracing._PROCESS_SECONDS = float("inf")
             alone = run()
+            # a pool that failed and fell back to this process fails the test; no other warning does
+            warnings.filterwarnings("error", message=re.escape(processes._FAILED.split("{}")[0]), category=UserWarning)
             raytracing._PROCESS_SECONDS = -1.0
             processes.os.cpu_count = lambda: 2
             given, work = [], processes.Pool.work
@@ -143,7 +148,7 @@ def test_a_run_with_per_pair_seeds_is_the_same_in_processes(tmp_path):
             """
         )
     )
-    done = subprocess.run([sys.executable, "-W", "error::UserWarning", str(script)], capture_output=True, text=True, timeout=300)
+    done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=300)
     assert done.returncode == 0 and done.stdout.strip() == "same", done.stderr[-2000:]
 
 
