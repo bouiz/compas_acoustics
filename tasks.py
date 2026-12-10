@@ -61,6 +61,25 @@ def build_gha(ctx, configuration="Release", version=None):
     return os.path.join(ctx.base_folder, PLUGIN, "bin", configuration, "net7.0")
 
 
+@task(
+    help={
+        "set": "quick (default, about a quarter of an hour on a desktop) or full",
+        "case": "Only the cases whose name holds this text",
+        "repeats": "Runs per case; the shortest time counts",
+        "max-processes": "Processes the library may start (default: its own choice)",
+    }
+)
+def bench(ctx, set="quick", case=None, repeats=1, max_processes=0):
+    """Time the benchmark cases of benchmarks/run.py and hash their results (benchmarks/README.md)."""
+    command = '"{}" benchmarks/run.py --set {} --repeats {}'.format(sys.executable, set, repeats)
+    if case:
+        command += ' --case="{}"'.format(case)
+    if max_processes:
+        command += " --max-processes {}".format(max_processes)
+    with ctx.cd(ctx.base_folder):
+        ctx.run(command)
+
+
 @task
 def docs_components(ctx):
     """Generate the docs' Grasshopper component pages and check their screenshots (docs/_ext/ghcomponents)."""
@@ -151,6 +170,7 @@ ns = Collection(
     tests.test,
     tests.testdocs,
     tests.testcodeblocks,
+    bench,
     build.prepare_changelog,
     build.clean,
     build.release,

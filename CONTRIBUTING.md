@@ -56,6 +56,8 @@ command line to ease recurring operations:
 * `invoke check`: Run various code and documentation style checks.
 * `invoke docs`: Generate the component pages and build the documentation.
 * `invoke test`: Run all tests and checks in one swift command.
+* `invoke bench`: Time the benchmark rooms and hash their results. A pull request that changes speed or memory quotes
+  a comparison of before and after; `benchmarks/README.md` says how.
 * `invoke`: Show available tasks.
 
 ## Grasshopper plugin development
