@@ -1,5 +1,8 @@
-"""Seeded runs whose pairs are split over several runs (issue 68)."""
+"""Seeded runs whose pairs are split over several runs."""
 
+import subprocess
+import sys
+import textwrap
 from types import SimpleNamespace
 
 import numpy as np
@@ -10,7 +13,6 @@ from compas_acoustics import AcousticObjectsLibrary
 from compas_acoustics import Receiver
 from compas_acoustics import Scene
 from compas_acoustics import Source
-from compas_acoustics.room import processes
 from compas_acoustics.room import raytracing
 from compas_acoustics.room.geometry import RoomGeometry
 from compas_acoustics.room.pra import source_to_pra
@@ -26,6 +28,13 @@ DIRECTIONS = np.vstack([np.eye(3), -np.eye(3)])
 OPTIONS = {"per_pair_seeds": True}
 # the first tracer seed of a source at (1.5, 2, 1.5) with seed 1, as every process and session finds it
 PINNED = 16713214027302687724
+
+
+@pytest.fixture(autouse=True)
+def in_this_process(monkeypatch):
+    """Every run here traces in this process, however slow the machine: a pool waits for each result its processes took,
+    with no limit, so a test that gives them work runs them in a subprocess of its own with a time limit."""
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", float("inf"))
 
 
 @pytest.fixture(scope="module")
@@ -93,16 +102,49 @@ def test_a_seed_of_a_pair_depends_on_its_key_alone():
         raytracing._pair_seed(-1, raytracing._PART_SEED, (position,), 0)
 
 
-def test_a_run_with_per_pair_seeds_is_the_same_in_processes(geometry, monkeypatch):
-    alone = run(geometry, range(len(SOURCES)), range(len(MICS)), **OPTIONS)
-    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
-    given, work = [], processes.Pool.work
-    monkeypatch.setattr(processes.Pool, "work", lambda pool, job, some: given.append(list(some)) or work(pool, job, some))
-    found = run(geometry, range(len(SOURCES)), range(len(MICS)), **OPTIONS)
-    assert given, "no task went to a process"
-    for pair, (response, energy) in alone.items():
-        assert np.array_equal(found[pair][0], response)
-        assert np.array_equal(found[pair][1], energy)
+def test_a_run_with_per_pair_seeds_is_the_same_in_processes(tmp_path):
+    """The pool forced on, with one process beside this one, in a subprocess that may take 5 minutes at most."""
+    script = tmp_path / "pool.py"
+    script.write_text(
+        textwrap.dedent(
+            """
+            import numpy as np
+            from compas_acoustics import AcousticMaterial, AcousticObjectsLibrary, Scene, Source
+            from compas_acoustics.room import processes, raytracing
+            from compas_acoustics.room.geometry import RoomGeometry
+            from compas_acoustics.room.pra import source_to_pra
+
+            scene = Scene("pool")
+            scene.add_acoustic_objects(AcousticObjectsLibrary.shoebox_room(7, 5, 3, materials=AcousticMaterial("wall", 0.2, 0.1)))
+            geometry = RoomGeometry.from_scene(scene)
+            sources = [Source("a", 1.5, 2.0, 1.5), Source("c", 2.0, 4.0, 1.6, directivity="cardioid", direction=[1, -0.3, 0])]
+            mics = np.array([[3.0, 1.0, 1.4], [5.5, 2.4, 1.2]]).T
+            directions = [np.vstack([np.eye(3), -np.eye(3)])] * 2
+
+            def run():
+                return raytracing.ray_traced_run(
+                    geometry, [source_to_pra(s) for s in sources], mics, 48000, max_order=1, n_rays=2000, duration=0.3, seed=1,
+                    directions=directions, per_pair_seeds=True,
+                )
+
+            raytracing._PROCESS_SECONDS = float("inf")
+            alone = run()
+            raytracing._PROCESS_SECONDS = -1.0
+            processes.os.cpu_count = lambda: 2
+            given, work = [], processes.Pool.work
+            processes.Pool.work = lambda pool, job, tasks: given.append(tasks) or work(pool, job, tasks)
+            found = run()
+            assert given, "no task went to a process"
+            for m in range(2):
+                for s in range(2):
+                    assert np.array_equal(found.responses[m][s], alone.responses[m][s])
+                    assert np.array_equal(found.histograms[m][s].energy, alone.histograms[m][s].energy)
+            print("same")
+            """
+        )
+    )
+    done = subprocess.run([sys.executable, "-W", "error::UserWarning", str(script)], capture_output=True, text=True, timeout=300)
+    assert done.returncode == 0 and done.stdout.strip() == "same", done.stderr[-2000:]
 
 
 def test_directional_histograms_with_per_pair_seeds_are_the_same_split_by_source(geometry):
@@ -187,18 +229,35 @@ def test_the_hybrid_methods_trace_their_reference_and_histograms_with_per_pair_s
     assert seen == [on] * 4
 
 
-def test_ambisonics_with_per_pair_seeds_gives_a_pair_the_same_response_split_by_source():
-    """The reference, its lengthening, the directional histograms and the network: the whole hybrid pair."""
+def test_ambisonics_with_per_pair_seeds_gives_a_pair_the_same_response_split_by_source(monkeypatch):
+    """The reference, the directional histograms, the network: the whole hybrid pair, with its pairs rendered one at a
+    time (how pairs rendered at once on threads round is the rendering's, not the seeds')."""
     pytest.importorskip("pyFDN")
     pytest.importorskip("spharpy")
     from compas_acoustics.simulation_methods import Ambisonics
+    from compas_acoustics.simulation_methods import hybrid
+    from compas_acoustics.simulation_methods import pra as mono_module
+
+    monkeypatch.setattr(hybrid, "_pair_threads", lambda *args: 1)
+    traced, trace = [], mono_module.ray_traced_run
+    monkeypatch.setattr(mono_module, "ray_traced_run", lambda *args, **kwargs: traced.append(trace(*args, **kwargs)) or traced[-1])
 
     def responses(sources):
-        method = Ambisonics(image_source_order=1, n_rays=2000, late_envelope="directional", seed=1, normalize=False, per_pair_seeds=True)
+        traced.clear()
+        method = Ambisonics(image_source_order=1, n_rays=2000, duration=0.5, late_envelope="directional", seed=1, normalize=False, per_pair_seeds=True)
         found = mono_scene(sources, [0]).simulate(method)
         assert all(ir.generation["per_pair_seeds"] is True and ir.generation["reference"]["per_pair_seeds"] is True for ir in found.values())
-        return {ir.source.name: ir.ir for ir in found.values()}
+        names = [SOURCES[s].name for s in sources]
+        return (
+            {ir.source.name: ir.ir for ir in found.values()},
+            {ir.source.name: ir.ir for ir in method.reference_rirs.values()},
+            {name: traced[-1].histograms[0][i].energy for i, name in enumerate(names)},
+        )
 
     joint = responses([0, 1])
-    split = {**responses([1]), **responses([0])}
-    assert all(np.array_equal(split[name], joint[name]) for name in joint)
+    split = [{**a, **b} for a, b in zip(responses([1]), responses([0]))]
+    for layer, found, expected in zip(("response", "reference", "histogram"), split, joint):
+        for name in expected:
+            a, b = found[name], expected[name]
+            difference = np.abs(a - b).max() / np.abs(b).max() if a.shape == b.shape else f"shape {a.shape} against {b.shape}"
+            assert a.shape == b.shape and np.array_equal(a, b), f"{layer} of {name}: {difference}"
