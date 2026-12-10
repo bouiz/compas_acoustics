@@ -64,7 +64,9 @@ the worker or script ends. This applies to Mono with ray tracing, to Binaural an
 reference or their directional histograms, and to Visualise Energy Map. It does not apply to responses passed in as
 the reference, such as Mono responses connected in Grasshopper, unless the late envelope is directional.
 
-**Fix:** none is needed. Python scripts do not need an `if __name__ == "__main__":` guard for this. Where Python runs
+**Fix:** none is needed. To use fewer, pass `n_jobs` to `Mono`, `Binaural` or `Ambisonics` in a Python script: the
+most processes of the simulation, the script's own counted, so `n_jobs=1` starts none and `n_jobs=4` at most three.
+Python scripts do not need an `if __name__ == "__main__":` guard for this. Where Python runs
 inside another program and `sys.executable` is not a Python program, the search and the trace run without extra
 processes. The responses are the same as without the extra processes.
 

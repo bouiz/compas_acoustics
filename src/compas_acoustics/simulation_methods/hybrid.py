@@ -48,6 +48,7 @@ from compas_acoustics.room.diffuse import predicted_rt
 from compas_acoustics.room.pra import directivity_to_pra
 from compas_acoustics.room.pra import points_to_array
 from compas_acoustics.room.pra import source_to_pra
+from compas_acoustics.room.processes import _max_processes
 from compas_acoustics.room.processes import _physical_memory
 from compas_acoustics.room.raytracing import DURATION_RT_FACTOR
 from compas_acoustics.room.raytracing import MIN_RAYS
@@ -121,6 +122,7 @@ class _HybridMethod(SimulationMethod):
         normalize=True,
         air=None,
         scattering=False,
+        n_jobs=None,
     ):
         if tail is not None and tail not in TAILS:
             raise ValueError(f"tail must be None or one of {TAILS}, not {tail!r}")
@@ -183,6 +185,9 @@ class _HybridMethod(SimulationMethod):
         self.normalize = normalize
         self.air = air
         self.scattering = bool(scattering)
+        # checked here, so a wrong value fails before any work
+        _max_processes(n_jobs)
+        self.n_jobs = n_jobs
         self.reference_rirs = None
         self.results = {}
 
@@ -314,6 +319,7 @@ class _HybridMethod(SimulationMethod):
             air_absorption=air_absorption,
             seed=self.seed,
             air=air,
+            n_jobs=self.n_jobs,
         )
         return histograms, n_rays
 
@@ -468,7 +474,7 @@ class _HybridMethod(SimulationMethod):
                 duration = max(duration, self.duration)
             volume_room = geometry.to_pra(context.sampling_rate, 0, air=air_or_default(self.air))
             n_rays = self._rays(volume_room.get_volume(), float(volume_room.c), grid)
-            method = Mono(self.image_source_order, ray_tracing=True, air_absorption=absorption, n_rays=n_rays, duration=duration, seed=self.seed, air=self.air)
+            method = Mono(self.image_source_order, ray_tracing=True, air_absorption=absorption, n_rays=n_rays, duration=duration, seed=self.seed, air=self.air, n_jobs=self.n_jobs)
             references, run = method._run(context, directions, lengthen=True)
             description = method.generation
         elif isinstance(self.reference, str):
@@ -598,6 +604,12 @@ _ENGINE_PARAMETERS = """
         Surface scattering after Ewert et al. (2025): each image keeps its specular part, ``prod sqrt(1 - s)``, in the
         early field; its scattered part, ``prod sqrt(s)``, enters the delay lines of its hemisphere through an allpass
         cascade. Both come from the one image source search.
+    n_jobs : int, optional
+        The most processes the image source searches and ray traces the method makes itself use, the one that
+        simulates counted (:mod:`compas_acoustics.room.processes`): 1 runs them in it alone. Default None: one fewer
+        than the cores beside it, as many as fit in half the machine's memory. A ``Mono`` given as ``reference``
+        keeps its own ``n_jobs``; the threads that render the pairs are not counted. The responses do not depend on
+        it.
 
     Attributes
     ----------
@@ -674,6 +686,7 @@ class Binaural(_HybridMethod):
         normalize=True,
         air=None,
         scattering=False,
+        n_jobs=None,
     ):
         hrtf = "ku100" if hrtf is None else hrtf
         if hrtf != "ku100" and not Path(hrtf).is_file():
@@ -695,6 +708,7 @@ class Binaural(_HybridMethod):
             normalize=normalize,
             air=air,
             scattering=scattering,
+            n_jobs=n_jobs,
         )
         self.hrtf = hrtf
         self._hrtf_set = None
@@ -769,6 +783,7 @@ class Ambisonics(_HybridMethod):
         normalize=True,
         air=None,
         scattering=False,
+        n_jobs=None,
     ):
         if normalization not in ("SN3D", "N3D"):
             raise ValueError(f"normalization must be 'SN3D' or 'N3D', not {normalization!r}")
@@ -791,6 +806,7 @@ class Ambisonics(_HybridMethod):
             normalize=normalize,
             air=air,
             scattering=scattering,
+            n_jobs=n_jobs,
         )
         self.sh_order = int(sh_order)
         self.normalization = normalization
