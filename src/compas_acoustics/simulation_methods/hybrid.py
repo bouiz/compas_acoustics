@@ -121,6 +121,7 @@ class _HybridMethod(SimulationMethod):
         normalize=True,
         air=None,
         scattering=False,
+        per_pair_seeds=False,
     ):
         if tail is not None and tail not in TAILS:
             raise ValueError(f"tail must be None or one of {TAILS}, not {tail!r}")
@@ -183,6 +184,7 @@ class _HybridMethod(SimulationMethod):
         self.normalize = normalize
         self.air = air
         self.scattering = bool(scattering)
+        self.per_pair_seeds = bool(per_pair_seeds)
         self.reference_rirs = None
         self.results = {}
 
@@ -242,6 +244,8 @@ class _HybridMethod(SimulationMethod):
         }
         if self.tail == "target":
             generation["target_rt"] = self.target_rt.tolist()
+        if self.per_pair_seeds:
+            generation["per_pair_seeds"] = True
         histograms, generation["histogram_rays"] = self._histograms(context, geometry, room, run, grid, directions, air_absorption, air)
 
         inputs = self._pair_inputs(context, geometry, room, rotations, references, damping, scattered, histograms, air_absorption, air)
@@ -314,6 +318,7 @@ class _HybridMethod(SimulationMethod):
             air_absorption=air_absorption,
             seed=self.seed,
             air=air,
+            per_pair_seeds=self.per_pair_seeds,
         )
         return histograms, n_rays
 
@@ -468,7 +473,16 @@ class _HybridMethod(SimulationMethod):
                 duration = max(duration, self.duration)
             volume_room = geometry.to_pra(context.sampling_rate, 0, air=air_or_default(self.air))
             n_rays = self._rays(volume_room.get_volume(), float(volume_room.c), grid)
-            method = Mono(self.image_source_order, ray_tracing=True, air_absorption=absorption, n_rays=n_rays, duration=duration, seed=self.seed, air=self.air)
+            method = Mono(
+                self.image_source_order,
+                ray_tracing=True,
+                air_absorption=absorption,
+                n_rays=n_rays,
+                duration=duration,
+                seed=self.seed,
+                air=self.air,
+                per_pair_seeds=self.per_pair_seeds,
+            )
             references, run = method._run(context, directions, lengthen=True)
             description = method.generation
         elif isinstance(self.reference, str):
@@ -598,6 +612,10 @@ _ENGINE_PARAMETERS = """
         Surface scattering after Ewert et al. (2025): each image keeps its specular part, ``prod sqrt(1 - s)``, in the
         early field; its scattered part, ``prod sqrt(s)``, enters the delay lines of its hemisphere through an allpass
         cascade. Both come from the one image source search.
+    per_pair_seeds : bool, default=False
+        For the rays the method traces itself, its reference and its directional histograms, as ``Mono``'s: with a
+        seed, a pair's rays and reference tail do not depend on the other sources and receivers simulated with it.
+        A given reference keeps its own setting. Recorded as ``generation["per_pair_seeds"] = True`` when on.
 
     Attributes
     ----------
@@ -674,6 +692,7 @@ class Binaural(_HybridMethod):
         normalize=True,
         air=None,
         scattering=False,
+        per_pair_seeds=False,
     ):
         hrtf = "ku100" if hrtf is None else hrtf
         if hrtf != "ku100" and not Path(hrtf).is_file():
@@ -695,6 +714,7 @@ class Binaural(_HybridMethod):
             normalize=normalize,
             air=air,
             scattering=scattering,
+            per_pair_seeds=per_pair_seeds,
         )
         self.hrtf = hrtf
         self._hrtf_set = None
@@ -769,6 +789,7 @@ class Ambisonics(_HybridMethod):
         normalize=True,
         air=None,
         scattering=False,
+        per_pair_seeds=False,
     ):
         if normalization not in ("SN3D", "N3D"):
             raise ValueError(f"normalization must be 'SN3D' or 'N3D', not {normalization!r}")
@@ -791,6 +812,7 @@ class Ambisonics(_HybridMethod):
             normalize=normalize,
             air=air,
             scattering=scattering,
+            per_pair_seeds=per_pair_seeds,
         )
         self.sh_order = int(sh_order)
         self.normalization = normalization

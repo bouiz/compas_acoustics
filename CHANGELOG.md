@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added `per_pair_seeds` to `Mono`, `Binaural`, `Ambisonics`, `ray_traced_run` and `directional_histograms` (default False): with a seed, a source's rays are seeded from its position instead of its index and each pair's ray-traced tail from the positions of its source and receiver, so a pair has the same response whichever other sources and receivers share the run, and a seeded simulation can be split over several runs or processes. Recorded as `generation["per_pair_seeds"]` when on.
+
 ### Changed
 
 * The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.
