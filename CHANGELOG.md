@@ -13,6 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+* The processes of the image source searches and the ray trace are counted for the memory they need: each for 200 MB, as before, plus what its job and the histograms of a part take beyond 32 MB (a trace sorted by direction for 16 receivers over 12 s was measured at 808 MB a process), within half the machine's memory, less the histograms the simulating process keeps. Fewer processes start where they would not fit; a simulation whose job and histograms are small starts as many as before, and the responses are the same.
 * The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.
 
 ### Removed

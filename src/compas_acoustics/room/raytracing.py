@@ -234,6 +234,7 @@ def ray_traced_run(
     searched: Optional[pra.Room] = None,
     pool: Optional[Pool] = None,
     n_jobs: Optional[int] = None,
+    longest: Optional[float] = None,
 ) -> RayTracedRun:
     """Monaural responses of every source at every microphone from one image source search and one ray trace.
 
@@ -249,7 +250,8 @@ def ray_traced_run(
     with the same result (:func:`_searched_and_traced`): those of ``pool``, which the runs of one simulation share,
     or of a pool of this run alone. ``n_jobs`` is the most processes the run uses, this one counted: None leaves the
     count to the pool (one fewer than the cores beside this one, as memory allows), 1 runs it all here, and a
-    ``pool`` that is given keeps its own limit.
+    ``pool`` that is given keeps its own limit. ``longest`` is the duration in seconds up to which a later run may
+    be traced by the processes of ``pool``: they are counted for the histograms of that run, which are larger.
     """
     max_processes = _max_processes(n_jobs)
     # from the seed to the last draw of the tail's noise
@@ -264,7 +266,7 @@ def ray_traced_run(
             take_search(room, searched_sources(searched))
         job = _job(room, geometry, max_order, air_absorption, air, microphones, seed)
         with Pool(max_processes) if pool is None else nullcontext(pool) as processes:
-            totals = _searched_and_traced(room, job, searched is None, processes)
+            totals = _searched_and_traced(room, job, searched is None, processes, longest)
         room.rt_directional_responses = [{"response": np.ones(1), "is_impulse_response": False} for _ in range(n_mics)]
         room.rt_histograms = [[per_source[m] for per_source in totals] for m in range(n_mics)]
         room.simulator_state["rt_done"] = True
@@ -408,7 +410,12 @@ def _added(total, part):
     return total
 
 
-def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List[list]]:
+def _histogram_bytes(part, bins: int = 0) -> int:
+    """The bytes of the histograms ``[microphone][line]`` of a part, every line taken at ``bins`` bins or more."""
+    return int(sum(line.shape[0] * max(line.shape[1], bins) * line.itemsize for lines in part for line in lines))
+
+
+def _searched_and_traced(room, job: dict, search: bool, pool: Pool, longest: Optional[float] = None) -> List[List[list]]:
     """The histograms ``[source][microphone][line]`` of every microphone of ``job`` (:func:`_tracer`): every source's
     rays traced in ``PARTS`` interleaved parts, each from its own tracer seed, and summed in their order. With
     ``search`` the image sources of every source of ``room`` are searched too.
@@ -419,6 +426,10 @@ def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List
     has taken the rest. A pool that runs takes every part. No estimate is involved, the image source search having
     none that holds. Wherever a part is traced or a source searched, the result is the same, bit for bit; where the
     processes fail or cannot start, it all runs here. A cancelled job starts no part and no search here.
+
+    The first part also tells the pool how large a part's histograms are, and so how many processes fit in memory
+    beside the sums of all sources kept here (:meth:`~compas_acoustics.room.processes.Pool.expect`); with
+    ``longest``, as large as those of a trace of that duration, whose lines are that long.
     """
     from compas_acoustics.worker import jobs
 
@@ -432,7 +443,11 @@ def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List
     if not pool.started:
         tracer = _tracer(job)
         start = time.perf_counter()
-        totals[0] = _added(None, _traced_part(tracer, job["trace"], *parts[0]))
+        first = _traced_part(tracer, job["trace"], *parts[0])
+        totals[0] = _added(None, first)
+        # a line a ray can hit to the end of the trace has a bin for each of its 4 ms; the sums stay here
+        bins = math.ceil(longest / _HIST_BIN) if longest else 0
+        pool.expect(_histogram_bytes(first, bins), n_sources * _histogram_bytes(totals[0], bins))
         traced = 1
         seconds = (time.perf_counter() - start) * (len(parts) - 1)
         if to_search and seconds <= _PROCESS_SECONDS:

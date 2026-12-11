@@ -198,6 +198,8 @@ class Mono(SimulationMethod):
                     directions=directions,
                     searched=None if run is None else run.room,
                     pool=pool,
+                    # the processes that trace this run may trace one that long
+                    longest=MAX_DURATION if lengthen else None,
                 )
                 rirs = self._responses(context, run.responses, fs)
                 length, longest = self._length_and_rt(rirs, fs)

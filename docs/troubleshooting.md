@@ -57,7 +57,8 @@ another simulation's search and trace stops at once when it is cancelled.
 
 **Cause:** the ray trace is split into parts, 8 per source, and each source's image source search is a task of its
 own. If what is left after the first part would take more than about 10 s in the worker or script, extra processes
-take it, up to one fewer than the computer's cores and as many as fit in half of its memory. Meanwhile the worker or
+take it, up to one fewer than the computer's cores and as many as fit in half of its memory (about 200 MB each, more
+when many receivers sort a long trace by direction). Meanwhile the worker or
 script searches the sources that no process has taken. Mono keeps the processes for the whole simulation, including
 the run lengthened to the room's T30. A small extra process stops them when the simulation ends or is cancelled, or if
 the worker or script ends. This applies to Mono with ray tracing, to Binaural and Ambisonics when they trace their own
