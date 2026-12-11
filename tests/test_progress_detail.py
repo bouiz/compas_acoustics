@@ -64,7 +64,8 @@ def in_a_subprocess(test):
         done = subprocess.run(
             [sys.executable, "-m", "pytest", request.node.nodeid, "-q", "-p", "no:cacheprovider", "-p", "no:xdist"],
             cwd=str(request.config.rootpath),
-            env=dict(os.environ, **{_CHILD: "1"}),
+            # the run's own options (CI: -n auto) are for the run, not for this pytest, which has no xdist
+            env=dict({k: v for k, v in os.environ.items() if k != "PYTEST_ADDOPTS"}, **{_CHILD: "1"}),
             capture_output=True,
             text=True,
             timeout=POOL_SECONDS,
