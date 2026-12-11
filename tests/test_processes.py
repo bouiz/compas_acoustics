@@ -60,9 +60,11 @@ def run(order=2, duration=0.4, **kwargs):
     )
 
 
-def histograms():
+def histograms(**kwargs):
     s = scene()
-    return directional_histograms(RoomGeometry.from_scene(s), [source_to_pra(x) for x in s.sources], MICS, FS, DIRECTIONS, max_order=2, duration=0.4, n_rays=2000, seed=3)
+    return directional_histograms(
+        RoomGeometry.from_scene(s), [source_to_pra(x) for x in s.sources], MICS, FS, DIRECTIONS, max_order=2, duration=0.4, n_rays=2000, seed=3, **kwargs
+    )
 
 
 def assert_same(found, expected):
@@ -77,10 +79,33 @@ def assert_same(found, expected):
         assert np.array_equal(a, b)
 
 
+@pytest.fixture(autouse=True)
+def no_wait_without_end(monkeypatch):
+    """A test that waits for processes fails after five minutes, where it would hang: the wait checks for a
+    cancelled job at every turn, and here for the time."""
+    end, check = time.monotonic() + 300.0, jobs.check
+
+    def checked(*args, **kwargs):
+        if time.monotonic() > end:
+            pytest.fail("the processes of the pool did not finish in five minutes")
+        return check(*args, **kwargs)
+
+    monkeypatch.setattr(jobs, "check", checked)
+
+
 @pytest.fixture
 def in_processes(monkeypatch):
     """What is left after the first part goes to processes however short it is."""
     monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+
+
+@pytest.fixture
+def alone_then_in_processes(monkeypatch):
+    """The run that does it all itself; after it, what is left after the first part goes to processes."""
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", 1e9)
+    alone = run()
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+    return alone
 
 
 @pytest.fixture
@@ -89,6 +114,28 @@ def given(monkeypatch):
     tasks, work = [], processes.Pool.work
     monkeypatch.setattr(processes.Pool, "work", lambda pool, job, some: tasks.append(list(some)) or work(pool, job, some))
     return tasks
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """How many processes every pool that started was told to start."""
+    counts, start = [], processes.Pool._start
+    monkeypatch.setattr(processes.Pool, "_start", lambda pool, n: counts.append(n) or start(pool, n))
+    return counts
+
+
+@pytest.fixture
+def limits(monkeypatch):
+    """The ``max_processes`` of every pool made."""
+    made, init = [], processes.Pool.__init__
+    monkeypatch.setattr(processes.Pool, "__init__", lambda pool, max_processes=None: made.append(max_processes) or init(pool, max_processes))
+    return made
+
+
+def mono_scene():
+    s = scene()
+    s.add_receiver(Receiver("rec", 5.5, 2.4, 1.2))
+    return s
 
 
 def gone(pid, seconds=5.0):
@@ -371,3 +418,190 @@ def test_a_script_without_a_main_guard_runs_once(tmp_path):
     done = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, timeout=120)
     assert done.returncode == 0, done.stderr
     assert done.stdout.split() == ["started", "done"]
+
+
+@pytest.mark.parametrize("n_jobs, processes_started", [(None, 4), (1, 0), (2, 1), (4, 3), (9, 4)])
+def test_n_jobs_is_the_most_processes_of_a_run_this_one_counted(monkeypatch, in_processes, started, n_jobs, processes_started):
+    """On five cores, where the pool starts four by itself: the same run, bit for bit, at every value."""
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", 1e9)
+    alone, alone_histograms = run(), histograms()
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 5)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        assert_same(run(n_jobs=n_jobs), alone)
+        for found, expected in zip(histograms(n_jobs=n_jobs), alone_histograms):
+            for a, b in zip(found, expected):
+                assert np.array_equal(a.energy, b.energy)
+    assert started == ([processes_started] * 2 if processes_started else [])
+
+
+def test_one_job_starts_no_process(monkeypatch, in_processes):
+    monkeypatch.setattr(processes.subprocess, "Popen", lambda *args, **kwargs: pytest.fail("process started"))
+    run(n_jobs=1)
+    histograms(n_jobs=1)
+    with processes.Pool(max_processes=0) as pool:
+        assert pool.work({}, [("part", 0, 0)]) is None and not pool.started
+
+
+def test_a_pool_given_to_a_run_keeps_its_own_limit(monkeypatch, in_processes, started):
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 5)
+    with processes.Pool(max_processes=1) as pool:
+        run(pool=pool, n_jobs=4)
+    assert started == [1]
+
+
+@pytest.mark.parametrize("n_jobs", [0, -1, 1.5, True, "2"])
+def test_n_jobs_is_none_or_a_positive_int(n_jobs):
+    for made in (Mono, run, histograms):
+        with pytest.raises(ValueError, match="n_jobs must be None or an int of 1 or more"):
+            made(n_jobs=n_jobs)
+
+
+@pytest.mark.parametrize("n_jobs", [0, -1, 1.5, True, "2"])
+def test_the_hybrid_methods_refuse_an_n_jobs_that_is_not_none_or_a_positive_int(n_jobs):
+    pytest.importorskip("pyFDN")
+    from compas_acoustics.simulation_methods import Ambisonics
+    from compas_acoustics.simulation_methods import Binaural
+
+    for made in (Binaural, Ambisonics):
+        with pytest.raises(ValueError, match="n_jobs must be None or an int of 1 or more"):
+            made(n_jobs=n_jobs)
+
+
+@pytest.mark.parametrize("max_processes", [-1, 1.5, True])
+def test_max_processes_is_none_or_a_non_negative_int(max_processes):
+    with pytest.raises(ValueError, match="max_processes must be None or a non-negative int"):
+        processes.Pool(max_processes=max_processes)
+
+
+@pytest.mark.parametrize("n_jobs", [None, 1, 3])
+def test_mono_gives_its_pool_n_jobs_and_its_responses_do_not_depend_on_it(monkeypatch, limits, n_jobs):
+    s = mono_scene()
+    method = dict(image_source_order=2, n_rays=2000, duration=0.4)
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", 1e9)
+    alone = s.simulate(Mono(**method))
+    del limits[:]
+    monkeypatch.setattr(raytracing, "_PROCESS_SECONDS", -1.0)
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 5)
+    found = s.simulate(Mono(**method, n_jobs=n_jobs))
+    assert limits == [None if n_jobs is None else n_jobs - 1]
+    for key, ir in found.items():
+        assert np.array_equal(ir.ir, alone[key].ir)
+        # not a setting of the response, which is the same at every value
+        assert ir.generation == alone[key].generation and "n_jobs" not in ir.generation
+
+
+def test_the_worker_takes_n_jobs_as_a_setting(limits):
+    from compas_acoustics.worker import api
+
+    settings = dict(image_source_order=1, n_rays=500, duration=0.2)
+    api.simulate(mono_scene(), "mono", dict(settings, n_jobs=1))
+    api.simulate(mono_scene(), "mono", settings)
+    assert limits == [0, None]
+
+
+def test_the_hybrid_methods_give_n_jobs_to_every_trace_they_make(limits):
+    """The reference they run, and the directional histograms of a reference they are given."""
+    pytest.importorskip("pyFDN")
+    from compas_acoustics.simulation_methods import Ambisonics
+
+    s = mono_scene()
+    settings = dict(image_source_order=1, n_rays=500, seed=3)
+    s.simulate(Ambisonics(duration=0.3, n_jobs=3, **settings))
+    assert limits and set(limits) == {2}
+    del limits[:]
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        reference = s.simulate(Mono(image_source_order=1, n_rays=500, duration=0.4, seed=3))
+        del limits[:]
+        found = s.simulate(Ambisonics(reference, late_envelope="directional", duration=0.3, n_jobs=3, **settings))
+        assert limits == [2]
+        del limits[:]
+        default = s.simulate(Ambisonics(reference, late_envelope="directional", duration=0.3, **settings))
+    assert limits == [None]
+    # not a setting of the response
+    for key, ir in found.items():
+        assert ir.generation == default[key].generation and "n_jobs" not in ir.generation
+
+
+def test_a_small_job_counts_its_processes_as_before(monkeypatch, in_processes):
+    """Its estimate is the 200 MB of a process: as many as fit in half the memory, whatever the memory."""
+    sizes, fitting = [], processes._fitting
+    monkeypatch.setattr(processes, "_fitting", lambda *given: sizes.append(given) or fitting(*given))
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 2)
+    run()
+    histograms()
+    monkeypatch.setattr(processes, "_fitting", fitting)
+    assert len(sizes) == 2
+    for job_bytes, result_bytes, held_bytes in sizes:
+        assert 0 < result_bytes < held_bytes < processes._PROCESS_SPARE and 0 < job_bytes
+        assert processes._process_memory(job_bytes, result_bytes) == processes._PROCESS_MEMORY
+        # every quarter of a GiB up to 128 GiB, with those where the half is a whole number of processes
+        for memory in range(2**28, 2**37 + 1, 2**28):
+            monkeypatch.setattr(processes, "_physical_memory", lambda: memory)
+            assert processes._fitting(job_bytes, result_bytes, held_bytes) == memory // 2 // processes._PROCESS_MEMORY
+
+
+def test_a_process_counts_for_its_job_and_the_histograms_of_a_part():
+    """Over the 32 MB the 200 MB have for them: the job twice, the histograms four times, and an eighth more."""
+    mb = 2**20
+    assert processes._process_memory(mb, 7 * mb) == 200 * mb
+    assert processes._process_memory(15 * mb, 0) == 200 * mb
+    assert processes._process_memory(60 * mb, 0) == (200 + 88 + 11) * mb
+    # 16 receivers that sort 12 s by 96 directions, measured at 808 MB a process: 608 MB over the 200, and 76 more
+    assert processes._process_memory(0, 160 * mb) == (200 + 608 + 76) * mb
+
+
+@pytest.mark.parametrize("memory, held, fit", [(16 * 2**30, 0, 9), (16 * 2**30, 1056 * 2**20, 8), (2 * 2**30, 0, 1), (2**30, 0, 0), (2**30, 1056 * 2**20, 0)])
+def test_as_many_processes_as_fit_in_half_the_memory_beside_what_is_held(monkeypatch, memory, held, fit):
+    """884 MB a process: in the half of 16 GiB nine, eight beside 1024 MB of sums held over the 32 MB."""
+    monkeypatch.setattr(processes, "_physical_memory", lambda: memory)
+    assert processes._fitting(0, 160 * 2**20, held) == fit
+
+
+def test_a_run_with_large_histograms_starts_fewer_processes_and_is_the_same(monkeypatch, alone_then_in_processes, started):
+    """As if a part's histograms were 150 MB: with 16 cores and 8 GiB, 15 processes of 200 MB would start; of the
+    estimate, about 840 MB each beside the three sources' sums, four."""
+    alone = alone_then_in_processes
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 16)
+    monkeypatch.setattr(processes, "_physical_memory", lambda: 8 * 2**30)
+    monkeypatch.setattr(raytracing, "_histogram_bytes", lambda part, bins=0: 150 * 2**20)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        assert_same(run(), alone)
+    assert started == [4]
+
+
+def test_the_histograms_of_a_part_are_counted_at_the_length_of_the_longest_trace():
+    part = [[np.zeros((9, 2500), dtype=np.float32)], [np.zeros((9, 76), dtype=np.float32), np.zeros((9, 152), dtype=np.float32)]]
+    assert raytracing._histogram_bytes(part) == 9 * (2500 + 76 + 152) * 4
+    # 12 s in bins of 4 ms
+    assert raytracing._histogram_bytes(part, 3000) == 9 * 3000 * 3 * 4
+
+
+@pytest.mark.parametrize("duration, longest", [(None, raytracing.MAX_DURATION), (0.4, None)])
+def test_mono_counts_its_processes_for_the_run_it_may_lengthen_to(monkeypatch, duration, longest):
+    import compas_acoustics.simulation_methods.pra as module
+
+    asked, traced = [], module.ray_traced_run
+    monkeypatch.setattr(module, "ray_traced_run", lambda *args, **kwargs: asked.append(kwargs["longest"]) or traced(*args, **kwargs))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        mono_scene().simulate(Mono(image_source_order=1, n_rays=500, duration=duration))
+    assert asked and set(asked) == {longest}
+
+
+def test_a_run_tells_its_pool_the_histograms_of_the_longest_trace(monkeypatch, alone_then_in_processes):
+    """Its directional lines, 0.4 s long, counted at 12 s; the run is the same."""
+    alone = alone_then_in_processes
+    told, expect = [], processes.Pool.expect
+    monkeypatch.setattr(processes.Pool, "expect", lambda pool, *sizes: told.append(sizes) or expect(pool, *sizes))
+    monkeypatch.setattr(processes.os, "cpu_count", lambda: 2)
+    assert_same(run(), alone)
+    assert_same(run(longest=12.0), alone)
+    (result_bytes, held_bytes), (longest_result_bytes, longest_held_bytes) = told
+    # two omnidirectional lines of 2500 bins and six shorter directional ones, of nine bands of 4-byte floats; the
+    # sums of the three sources are of 8-byte floats
+    assert 9 * 2 * 2500 * 4 < result_bytes < 9 * 8 * 2500 * 4 and held_bytes == 3 * 2 * result_bytes
+    assert longest_result_bytes == 9 * 8 * 3000 * 4 and longest_held_bytes == 3 * 2 * longest_result_bytes

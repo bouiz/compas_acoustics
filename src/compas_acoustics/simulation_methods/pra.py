@@ -14,6 +14,7 @@ from compas_acoustics.room.air import air_or_default
 from compas_acoustics.room.pra import points_to_array
 from compas_acoustics.room.pra import source_to_pra
 from compas_acoustics.room.processes import Pool
+from compas_acoustics.room.processes import _max_processes
 from compas_acoustics.room.raytracing import DURATION_RT_FACTOR
 from compas_acoustics.room.raytracing import MAX_DURATION
 from compas_acoustics.room.raytracing import RayTracedRun
@@ -61,6 +62,11 @@ class Mono(SimulationMethod):
         Whether the responses are peak-normalized views.
     air : AirConditions, optional
         Its speed of sound and, with ``air_absorption``, its ISO 9613-1 absorption; default ``AirConditions()``.
+    n_jobs : int, optional
+        The most processes the image source searches and the ray trace use, the one that simulates counted
+        (:mod:`compas_acoustics.room.processes`): 1 runs them in it alone, 4 lets it start three beside itself.
+        Default None: one fewer than the cores beside it, as many as fit in half the machine's memory. The
+        responses do not depend on it.
 
     Examples
     --------
@@ -106,6 +112,7 @@ class Mono(SimulationMethod):
         seed: Union[bool, int] = True,
         normalize: bool = True,
         air: Optional[AirConditions] = None,
+        n_jobs: Optional[int] = None,
     ):
         seed = _seed(seed)
         given = {"n_rays": n_rays, "energy_thres": energy_thres, "duration": duration, "receiver_radius": receiver_radius, "seed": seed}
@@ -125,6 +132,9 @@ class Mono(SimulationMethod):
         self.seed = seed
         self.normalize = normalize
         self.air = air
+        # checked here, so a wrong value fails before any work
+        _max_processes(n_jobs)
+        self.n_jobs = n_jobs
 
     @property
     def generation(self) -> dict:
@@ -169,7 +179,7 @@ class Mono(SimulationMethod):
         duration = self.duration
         run = None
         # the processes that trace the first run trace a longer one too, without starting again
-        with Pool() as pool:
+        with Pool(_max_processes(self.n_jobs)) as pool:
             while True:
                 jobs.progress("simulating")
                 run = ray_traced_run(
@@ -188,6 +198,8 @@ class Mono(SimulationMethod):
                     directions=directions,
                     searched=None if run is None else run.room,
                     pool=pool,
+                    # the processes that trace this run may trace one that long
+                    longest=MAX_DURATION if lengthen else None,
                 )
                 rirs = self._responses(context, run.responses, fs)
                 length, longest = self._length_and_rt(rirs, fs)

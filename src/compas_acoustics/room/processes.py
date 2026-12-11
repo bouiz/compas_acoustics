@@ -7,6 +7,7 @@ tasks of a job are a list, and each process takes those no other took yet, as th
 
 from __future__ import annotations
 
+import numbers
 import os
 import pickle
 import shutil
@@ -16,6 +17,7 @@ import tempfile
 import time
 import warnings
 from pathlib import Path
+from typing import Optional
 
 __all__ = ["Pool", "can_start"]
 
@@ -30,6 +32,15 @@ _WORK = (
 _FAILED = "The image source search or ray trace in processes of its own failed ({}): it runs in this one, which is slower."
 # about what a process holds, mostly Python and the libraries it imports: the package's choice
 _PROCESS_MEMORY = 200 * 2**20
+# What of _PROCESS_MEMORY is for the job and the histograms of a part: a process whose job and histograms are small
+# was measured at 166 to 170 MB, so below this they add nothing to the estimate (:func:`_process_memory`)
+_PROCESS_SPARE = 32 * 2**20
+# A process holds its job about twice, as it is read and as it is used, and the histograms of the part it traces
+# about four times: the tracer's own, their copy, and the copy written for this process. Fitted to measured peaks,
+# which came to within 1 MB of it, so what the two add counts an eighth more.
+_JOB_COPIES = 2
+_RESULT_COPIES = 4
+_MARGIN = 8
 
 
 def can_start() -> bool:
@@ -56,19 +67,54 @@ def _physical_memory() -> int:
     return status.total
 
 
+def _process_memory(job_bytes: int, result_bytes: int) -> int:
+    """About what a process of a pool holds at its peak, in bytes, for a pickled job of ``job_bytes`` whose largest
+    result, the histograms of one part of the ray trace, is ``result_bytes``: ``_PROCESS_MEMORY``, and what the job and
+    the histograms take over the ``_PROCESS_SPARE`` it has for them, with an eighth more. A job of few rays and
+    microphones is ``_PROCESS_MEMORY``; many microphones that sort a long trace by direction are several times that."""
+    more = max(0, _JOB_COPIES * job_bytes + _RESULT_COPIES * result_bytes - _PROCESS_SPARE)
+    return _PROCESS_MEMORY + more + more // _MARGIN
+
+
+def _fitting(job_bytes: int, result_bytes: int, held_bytes: int) -> int:
+    """How many processes of :func:`_process_memory` each fit in half the machine's memory, once this process has
+    ``held_bytes`` more to hold, which count over ``_PROCESS_SPARE``."""
+    memory = _physical_memory() // 2 - max(0, held_bytes - _PROCESS_SPARE)
+    return max(0, int(memory // _process_memory(job_bytes, result_bytes)))
+
+
+def _max_processes(n_jobs: Optional[int]) -> Optional[int]:
+    """The processes a run of ``n_jobs`` may start beside the one that runs it, for :class:`Pool`: one fewer, the
+    process that runs it being one of them, as it is one of the cores in the pool's own count. None, no limit of the
+    caller's, is None."""
+    if n_jobs is None:
+        return None
+    if isinstance(n_jobs, bool) or not isinstance(n_jobs, numbers.Integral) or n_jobs < 1:
+        raise ValueError(f"n_jobs must be None or an int of 1 or more, not {n_jobs!r}")
+    return int(n_jobs) - 1
+
+
 class Pool:
     """The processes of one simulation, to be closed after it, as a ``with`` block does.
 
     They start with the first tasks they are given, a process per task up to one fewer than the cores and to as many
-    as fit in half the machine's memory, which takes seconds, and then take the tasks of every later job. They do not
-    outlive the pool, nor this process, however it ends; a cancelled job stops them. Once they failed, with a warning,
-    or where they cannot start, the pool gives no work.
+    as fit in half the machine's memory (:func:`_process_memory` each: 200 MB, more for a large job), which takes
+    seconds, and then take the tasks of every later job. They do not outlive the pool, nor this process, however it
+    ends; a cancelled job stops them. Once they failed, with a warning, or where they cannot start, the pool gives no
+    work.
+
+    ``max_processes`` is the most it starts, whatever the cores and the memory allow: None for no limit of the
+    caller's, 0 for a pool that starts none and gives no work.
     """
 
-    def __init__(self):
+    def __init__(self, max_processes: Optional[int] = None):
+        if max_processes is not None and (isinstance(max_processes, bool) or not isinstance(max_processes, numbers.Integral) or max_processes < 0):
+            raise ValueError(f"max_processes must be None or a non-negative int, not {max_processes!r}")
+        self._max_processes = max_processes
         self._supervisor = None
         self._folder = None
         self._jobs = 0
+        self._result_bytes = self._held_bytes = 0
         self._usable = True
 
     def __enter__(self):
@@ -82,14 +128,23 @@ class Pool:
         """Whether the processes run: tasks then cost no start."""
         return self._usable and self._supervisor is not None
 
+    def expect(self, result_bytes: int, held_bytes: int) -> None:
+        """Tells a pool that has not started what its processes are counted for (:func:`_fitting`): ``result_bytes``,
+        the size of the largest result a task gives, and ``held_bytes``, what this process holds of the results
+        while they run. Without it both are 0, and a process counts for ``_PROCESS_MEMORY`` and its job."""
+        self._result_bytes, self._held_bytes = int(result_bytes), int(held_bytes)
+
     def work(self, job: dict, tasks: list):
         """Gives the processes ``tasks`` of ``job``, which they take in that order, and returns the work
         (:meth:`_Work.claim`, :meth:`_Work.results`), or None where they do not run."""
-        if not self._usable or not tasks or not can_start():
+        if not self._usable or not tasks or self._max_processes == 0 or not can_start():
             return None
         try:
+            data = pickle.dumps(dict(job, module=__file__, tasks=tasks))
             if self._supervisor is None:
-                processes = min(len(tasks), (os.cpu_count() or 1) - 1, int(_physical_memory() // 2 // _PROCESS_MEMORY))
+                processes = min(len(tasks), (os.cpu_count() or 1) - 1, _fitting(len(data), self._result_bytes, self._held_bytes))
+                if self._max_processes is not None:
+                    processes = min(processes, self._max_processes)
                 if processes < 1:
                     return None
                 self._start(processes)
@@ -97,7 +152,7 @@ class Pool:
             # the job is there whole once its folder is
             os.mkdir(folder + ".part")
             with open(os.path.join(folder + ".part", "job"), "wb") as file:
-                pickle.dump(dict(job, module=__file__, tasks=tasks), file)
+                file.write(data)
             os.rename(folder + ".part", folder)
             self._jobs += 1
         except Exception as error:

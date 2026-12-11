@@ -57,14 +57,17 @@ another simulation's search and trace stops at once when it is cancelled.
 
 **Cause:** the ray trace is split into parts, 8 per source, and each source's image source search is a task of its
 own. If what is left after the first part would take more than about 10 s in the worker or script, extra processes
-take it, up to one fewer than the computer's cores and as many as fit in half of its memory. Meanwhile the worker or
+take it, up to one fewer than the computer's cores and as many as fit in half of its memory (about 200 MB each, more
+when many receivers sort a long trace by direction). Meanwhile the worker or
 script searches the sources that no process has taken. Mono keeps the processes for the whole simulation, including
 the run lengthened to the room's T30. A small extra process stops them when the simulation ends or is cancelled, or if
 the worker or script ends. This applies to Mono with ray tracing, to Binaural and Ambisonics when they trace their own
 reference or their directional histograms, and to Visualise Energy Map. It does not apply to responses passed in as
 the reference, such as Mono responses connected in Grasshopper, unless the late envelope is directional.
 
-**Fix:** none is needed. Python scripts do not need an `if __name__ == "__main__":` guard for this. Where Python runs
+**Fix:** none is needed. To use fewer, pass `n_jobs` to `Mono`, `Binaural` or `Ambisonics` in a Python script: the
+most processes of the simulation, the script's own counted, so `n_jobs=1` starts none and `n_jobs=4` at most three.
+Python scripts do not need an `if __name__ == "__main__":` guard for this. Where Python runs
 inside another program and `sys.executable` is not a Python program, the search and the trace run without extra
 processes. The responses are the same as without the extra processes.
 
