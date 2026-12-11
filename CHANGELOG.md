@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+* Added `compas_acoustics.progress.reporting(callback)`: inside the block, every progress report of the calling thread's simulation, energy map or ray field also calls `callback(stage, done, of)`, and an exception it raises, such as `compas_acoustics.progress.Cancelled`, stops the computation. A Python application can show progress and cancel without the worker; outside the block nothing changes.
+* Added `reporting(callback, detail=True)` and `compas_acoustics.worker.jobs.detail`: the callback also gets finer counts, the parts of the rays traced (`"ray tracing"`, of eight parts per source) and the sources searched (`"image sources"`), wherever they run, and the steps of the hybrid's pairs (`"simulating: early reflections"`, `"late reverberation"`, `"<output> rendering"`). The worker's job does not record them, so Grasshopper shows the same stages as before; `hybrid.synthesis.prepare` takes `on_step`.
+
 ### Changed
 
 * The introduction page is `index.md` again, so each version of the documentation has a landing page: since 0.2.1, the site root and `latest/` returned 404.

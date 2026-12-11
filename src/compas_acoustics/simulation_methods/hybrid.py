@@ -11,10 +11,12 @@ reference at the same image source order shares its search too. Each pair is pre
 from __future__ import annotations
 
 import os
+import queue
 import threading
 import warnings
 from abc import abstractmethod
 from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import wait
 from dataclasses import dataclass
 from dataclasses import replace
 from pathlib import Path
@@ -66,6 +68,8 @@ from .pra import Mono
 __all__ = ["Binaural", "Ambisonics", "TAILS"]
 
 _HRTF_LOCK = threading.Lock()
+# How often the thread that waits for the pairs reports their steps, in seconds (the package's choice)
+_STEP_SECONDS = 0.1
 
 #: Where the decay target of the late field comes from.
 TAILS = ("reference", "ray_tracing", "eyring", "sabine", "target")
@@ -389,10 +393,17 @@ class _HybridMethod(SimulationMethod):
         return inputs
 
     def _rendered(self, inputs, rng, generation, fs) -> dict:
-        """The pairs rendered on threads, the responses by key in the pairs' order; :attr:`results` filled."""
+        """The pairs rendered on threads, the responses by key in the pairs' order; :attr:`results` filled.
+
+        Each pair goes through three steps, its early reflections and late reverberation (:func:`prepare`) and its
+        rendering in the method's format: the threads post them and the waiting thread reports them
+        (:class:`_Steps`).
+        """
         from compas_acoustics.worker import jobs
 
-        def rendered(item):
+        steps = _Steps(("early reflections", "late reverberation", f"{self.output} rendering"), len(inputs))
+
+        def rendered(k, item):
             core = prepare(
                 item.pair,
                 item.iss,
@@ -406,16 +417,23 @@ class _HybridMethod(SimulationMethod):
                 diffraction=self.diffraction,
                 rng=rng,
                 scattering=self.scattering,
+                on_step=lambda name: steps.post(k, name),
             )
-            return self._response(core, item.key, item.source, item.receiver, generation)
+            steps.post(k, f"{self.output} rendering")
+            response = self._response(core, item.key, item.source, item.receiver, generation)
+            steps.post(k, None)
+            return response
 
         longest = max(item.duration for item in inputs)
         rirs = {}
         with ThreadPoolExecutor(_pair_threads(len(inputs), int(np.ceil(longest * fs)), self.num_delays)) as pool:
-            futures = [pool.submit(rendered, item) for item in inputs]
+            futures = [pool.submit(rendered, k, item) for k, item in enumerate(inputs)]
             try:
                 for i, (item, future) in enumerate(zip(inputs, futures)):
                     jobs.progress("simulating", i, len(inputs))
+                    while not wait([future], timeout=_STEP_SECONDS).done:
+                        steps.report()
+                    steps.report()
                     self.results[item.key], rirs[item.key] = future.result()
             except BaseException:
                 pool.shutdown(cancel_futures=True)
@@ -526,6 +544,48 @@ class _HybridMethod(SimulationMethod):
             if conditions != {air}:
                 raise ValueError(f"the references were simulated in the air {conditions}, not {air}; the early field and the decay target must share it")
         return references, absorption, air, description, run
+
+
+class _Steps:
+    """The steps of pairs rendering on threads: posted by the threads, reported by the thread that waits for them.
+
+    Reported, with :func:`~compas_acoustics.worker.jobs.detail`, as ``"simulating: <step>"`` with the pairs past
+    that step, for the step of the pair furthest behind; once every pair is past a step, that step with every pair,
+    and the next. The counts only grow and reach the pairs once the last pair is rendered.
+    """
+
+    def __init__(self, names, n_pairs: int):
+        self._names = names
+        self._posted = queue.SimpleQueue()
+        # the step each pair is at, len(names) once rendered
+        self._at = [0] * n_pairs
+        self._shown = (0, 0)
+
+    def post(self, pair: int, name) -> None:
+        """Pair ``pair`` starts step ``name``, or is rendered for None; on any thread."""
+        self._posted.put((pair, len(self._names) if name is None else self._names.index(name)))
+
+    def report(self) -> None:
+        """Reports what was posted since the last call; on the thread whose work it is."""
+        from compas_acoustics.worker import jobs
+
+        while True:
+            try:
+                pair, step = self._posted.get_nowait()
+            except queue.Empty:
+                break
+            self._at[pair] = max(self._at[pair], step)
+        n = len(self._at)
+        step, past = self._shown
+        while step < min(self._at):
+            jobs.detail(f"simulating: {self._names[step]}", n, n)
+            step, past = step + 1, 0
+        if step < len(self._names):
+            now = sum(at > step for at in self._at)
+            if now > past:
+                jobs.detail(f"simulating: {self._names[step]}", now, n)
+                past = now
+        self._shown = (step, past)
 
 
 def _pair_threads(pairs: int, samples: int, num_delays: int) -> int:

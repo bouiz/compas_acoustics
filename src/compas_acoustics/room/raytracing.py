@@ -414,6 +414,11 @@ def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List
     has taken the rest. A pool that runs takes every part. No estimate is involved, the image source search having
     none that holds. Wherever a part is traced or a source searched, the result is the same, bit for bit; where the
     processes fail or cannot start, it all runs here. A cancelled job starts no part and no search here.
+
+    The parts traced and the sources searched are counted as they are done, from wherever they are done, as
+    ``jobs.detail("ray tracing", parts, n_sources * PARTS)`` and ``jobs.detail("image sources", sources,
+    n_sources)``. A count only grows: where the processes fail, the parts and searches they did are done again here
+    and counted from where the count stood.
     """
     from compas_acoustics.worker import jobs
 
@@ -423,6 +428,17 @@ def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List
     parts = [(s, k) for s in range(n_sources) for k in range(PARTS)]
     to_search = list(range(n_sources)) if search else []
     totals, found = [None] * n_sources, {}
+    counted = {}
+
+    def count(stage, done, of):
+        if done > counted.get(stage, 0):
+            counted[stage] = done
+            jobs.detail(stage, done, of)
+
+    def count_searches():
+        if search:
+            count("image sources", len(found), n_sources)
+
     tracer, traced, seconds = None, 0, math.inf
     if not pool.started:
         tracer = _tracer(job)
@@ -430,27 +446,38 @@ def _searched_and_traced(room, job: dict, search: bool, pool: Pool) -> List[List
         totals[0] = _added(None, _traced_part(tracer, job["trace"], *parts[0]))
         traced = 1
         seconds = (time.perf_counter() - start) * (len(parts) - 1)
+        count("ray tracing", traced, len(parts))
         if to_search and seconds <= _PROCESS_SECONDS:
             start = time.perf_counter()
             found[0] = search_source(room, 0)
             seconds += (time.perf_counter() - start) * (n_sources - 1)
+            count_searches()
     # the processes take the parts first and then the searches from the last source back
     tasks = [("part", s, k) for s, k in parts[traced:]] + [("search", s) for s in reversed(to_search) if s not in found]
+
+    def done_in_processes(indices):
+        count("ray tracing", traced + sum(tasks[i][0] == "part" for i in indices), len(parts))
+        if search:
+            count("image sources", len(set(found).union(tasks[i][1] for i in indices if tasks[i][0] == "search")), n_sources)
+
     work = pool.work(job, tasks) if seconds > _PROCESS_SECONDS else None
     results = None
     if work is not None:
         for index in reversed(range(len(parts) - traced, len(tasks))):
             if work.claim(index):
                 found[tasks[index][1]] = search_source(room, tasks[index][1])
-        results = work.results()
+                count_searches()
+        results = work.results(on_done=done_in_processes)
     if results is None:
         for s in to_search:
             if s not in found:
                 found[s] = search_source(room, s)
+                count_searches()
         tracer = _tracer(job) if tracer is None else tracer
-        for s, k in parts[traced:]:
+        for i, (s, k) in enumerate(parts[traced:], start=traced + 1):
             jobs.check()
             totals[s] = _added(totals[s], _traced_part(tracer, job["trace"], s, k))
+            count("ray tracing", i, len(parts))
     here = set(found)
     if results is not None:
         for task, result in zip(tasks, results):
