@@ -133,6 +133,16 @@ namespace CompasAcoustics.Grasshopper
             _ => null,
         };
 
+        // the surface of the solution so far: a list of geometries solves once per item, and the strip shows them all
+        private double _area;
+
+        protected override void BeforeSolveInstance()
+        {
+            base.BeforeSolveInstance();
+            _area = 0;
+            Message = null;
+        }
+
         protected override void Solve(IGH_DataAccess access)
         {
             var goo = Item<IGH_Goo>(access, "geometry");
@@ -157,7 +167,10 @@ namespace CompasAcoustics.Grasshopper
                 Text(access, "role") ?? Roles[0])!;
             var result = new AcousticObjectGoo(obj);
             if (result.Preview is { Faces.Length: > 0 } preview)
-                Status(MessageText.Object(preview.Area));
+            {
+                _area += preview.Area;
+                Status(MessageText.Object(_area));
+            }
             access.SetData(0, result);
         }
     }
