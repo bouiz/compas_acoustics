@@ -64,6 +64,7 @@ __all__ = [
     "analysis",
     "auralise",
     "save_impulse_responses",
+    "export_simulation",
     "play",
     "stop",
     "ray_field",
@@ -473,6 +474,21 @@ def save_impulse_responses(irs, chosen, labels, save_folder, level="relative", s
             for index, label, gain in zip(chosen, labels, gains)
         ]
     return {"files": files, "warnings": messages}
+
+
+def export_simulation(scene, irs, path, name=None, external_ids=None, archive=True):
+    """``{"path": str, "responses": int, "warnings": [str]}``: ``scene`` and its responses ``irs`` written by
+    :func:`compas_acoustics.exchange.export_simulation` to the folder ``path`` (and ``<path>.zip``, unless ``archive``
+    is False). ``external_ids``: acoustic object guid to the id of the object it was made from, e.g. in Rhino."""
+    from compas_acoustics.exchange import export_simulation as export
+
+    irs = list(irs or [])
+    try:
+        with _user_warnings() as messages:
+            written = export(path, scene, irs, name=name, external_ids=dict(external_ids or {}), archive=archive)
+    except FileExistsError as error:
+        raise ValueError(str(error)) from error
+    return {"path": str(written), "responses": len(irs), "warnings": messages}
 
 
 _PLAYER = None

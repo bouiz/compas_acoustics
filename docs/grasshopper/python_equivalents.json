@@ -5,6 +5,7 @@
   "CA_Auralise": "compas_acoustics.Auraliser",
   "CA_Construct_Material": "compas_acoustics.AcousticMaterial",
   "CA_Deconstruct_Material": "compas_acoustics.AcousticMaterial",
+  "CA_Export_Simulation": "compas_acoustics.exchange.export_simulation",
   "CA_Material_Library": "compas_acoustics.MaterialsLibrary",
   "CA_Model": "compas_acoustics.Scene",
   "CA_Plot_2D": "compas_acoustics.Analyser.plot",

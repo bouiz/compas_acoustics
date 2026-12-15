@@ -20,6 +20,7 @@ namespace CompasAcoustics.Grasshopper.Tests
             ["CA_Auralise"] = "AuraliseComponent",
             ["CA_Construct_Material"] = "ConstructMaterialComponent",
             ["CA_Deconstruct_Material"] = "DeconstructMaterialComponent",
+            ["CA_Export_Simulation"] = "ExportSimulationComponent",
             ["CA_Material_Library"] = "MaterialLibraryComponent",
             ["CA_Model"] = "RoomSceneComponent",
             ["CA_Plot_2D"] = "Plot2DComponent",

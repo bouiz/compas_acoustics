@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 * `Scene.check()` and `Scene.display_in_viewer()` report and show whether the room closes, with its open edges in red.
 * The Grasshopper Scene component shows the room's volume, open edges and face count in its strip, as a table with coloured lines, draws open edges in red in the viewport and has an `open_edges` output.
+* `compas_acoustics.exchange.export_simulation` and the Grasshopper Export Simulation component write a scene and its impulse responses as files other software reads: `simulation.json` (described by `simulation.schema.json`) and one float WAV per pair, in a folder and a zip archive. `read_simulation` reads them back.
 
 ### Changed
 

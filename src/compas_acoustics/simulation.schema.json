@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/gramaziokohler/compas_acoustics/simulation.schema.json",
+  "title": "compas_acoustics simulation",
+  "description": "simulation.json of a simulation exported by compas_acoustics (compas_acoustics.exchange): the scene, the settings and one WAV file per source-receiver pair. Lengths in metres, Z up. Readers ignore fields they do not know.",
+  "type": "object",
+  "required": ["format", "version", "name", "length_unit", "up_axis", "method", "settings", "sampling_rate", "frequency_bands", "materials", "objects", "sources", "receivers", "responses"],
+  "properties": {
+    "format": {"const": "compas_acoustics.simulation"},
+    "version": {"type": "integer", "minimum": 1, "description": "Raised for a change old readers cannot read."},
+    "generator": {
+      "type": "object",
+      "properties": {"name": {"type": "string"}, "version": {"type": "string"}}
+    },
+    "name": {"type": "string"},
+    "created": {"type": "string", "description": "ISO 8601, UTC."},
+    "length_unit": {"const": "m"},
+    "up_axis": {"const": "z"},
+    "method": {"type": ["string", "null"], "description": "mono, ambisonics or binaural; null when nothing was simulated."},
+    "settings": {"type": "object", "description": "How the responses were generated (ImpulseResponse.generation); empty when nothing was simulated."},
+    "sampling_rate": {"type": "integer", "exclusiveMinimum": 0},
+    "frequency_bands": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0}, "description": "Centre frequencies in Hz of the materials' coefficients."},
+    "materials": {"type": "array", "items": {"$ref": "#/$defs/material"}},
+    "objects": {"type": "array", "items": {"$ref": "#/$defs/object"}},
+    "sources": {"type": "array", "items": {"$ref": "#/$defs/source"}},
+    "receivers": {"type": "array", "items": {"$ref": "#/$defs/receiver"}},
+    "responses": {"type": "array", "items": {"$ref": "#/$defs/response"}}
+  },
+  "$defs": {
+    "xyz": {"type": "array", "items": {"type": "number"}, "minItems": 3, "maxItems": 3},
+    "coefficients": {"type": "array", "items": {"type": "number", "minimum": 0, "maximum": 1}, "description": "One per frequency band; empty when not given."},
+    "material": {
+      "type": "object",
+      "required": ["name", "absorption", "scattering", "transmission"],
+      "properties": {
+        "name": {"type": "string", "description": "Unique in the file; objects refer to it."},
+        "category": {"type": "string"},
+        "description": {"type": "string"},
+        "absorption": {"$ref": "#/$defs/coefficients"},
+        "scattering": {"$ref": "#/$defs/coefficients"},
+        "transmission": {"$ref": "#/$defs/coefficients"}
+      }
+    },
+    "object": {
+      "type": "object",
+      "required": ["id", "name", "role", "material", "external_id"],
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": ["string", "null"]},
+        "group": {"type": ["string", "null"]},
+        "role": {"type": "string"},
+        "material": {"type": ["string", "null"], "description": "A material's name."},
+        "external_id": {"type": ["string", "null"], "description": "The object's id in the tool its geometry came from, e.g. the Rhino object id."}
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["id", "name", "position"],
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": ["string", "null"]},
+        "position": {"$ref": "#/$defs/xyz"},
+        "direction": {"$ref": "#/$defs/xyz"}
+      }
+    },
+    "receiver": {
+      "type": "object",
+      "required": ["id", "name", "position"],
+      "properties": {
+        "id": {"type": "string"},
+        "name": {"type": ["string", "null"]},
+        "position": {"$ref": "#/$defs/xyz"},
+        "direction": {"$ref": "#/$defs/xyz"},
+        "up": {"$ref": "#/$defs/xyz"}
+      }
+    },
+    "response": {
+      "type": "object",
+      "required": ["source_id", "receiver_id", "file", "channels", "sample_rate", "format", "ambisonic_order", "channel_order", "normalization", "gain_to_raw"],
+      "properties": {
+        "name": {"type": "string"},
+        "source_id": {"type": "string"},
+        "receiver_id": {"type": "string"},
+        "file": {"type": "string", "pattern": "^irs/[^/\\\\]+\\.wav$", "description": "32-bit float WAV, relative to simulation.json; its metadata is the .json file of the same name."},
+        "channels": {"type": "integer", "minimum": 1},
+        "sample_rate": {"type": "integer", "exclusiveMinimum": 0},
+        "samples": {"type": "integer", "minimum": 0},
+        "format": {"enum": ["mono", "binaural", "ambisonic"]},
+        "ambisonic_order": {"type": ["integer", "null"], "minimum": 0},
+        "channel_order": {"enum": ["acn", null]},
+        "normalization": {"enum": ["sn3d", "n3d", null]},
+        "gain_to_raw": {"type": "number", "exclusiveMinimum": 0, "description": "The WAV is peak-normalized: its samples times this give the response at the simulated level."}
+      }
+    }
+  }
+}

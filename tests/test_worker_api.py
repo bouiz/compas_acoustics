@@ -2,6 +2,7 @@
 wire."""
 
 import importlib.util
+import json
 import sys
 
 import numpy as np
@@ -461,6 +462,24 @@ def test_save_impulse_responses_follows_the_level(tmp_path, level, peaks):
 def test_save_impulse_responses_refuses_an_unknown_level(tmp_path):
     with pytest.raises(ValueError, match="relative"):
         api.save_impulse_responses(two_sources_one_receiver(), [0], ["0_0"], str(tmp_path), "loud")
+
+
+def test_export_simulation_writes_the_bundle_and_maps_objects_to_their_external_ids(tmp_path):
+    scene = closed_scene_with_pair()
+    ir = decay(source=scene.sources[0], receiver=scene.receivers[0])
+    first = str(scene.acoustic_objects[0].guid)
+    result = call("export_simulation", scene, [ir], str(tmp_path / "closed"), external_ids={first: "rhino-id"})
+    assert result["path"] == str(tmp_path / "closed.zip") and result["responses"] == 1
+    manifest = json.loads((tmp_path / "closed" / "simulation.json").read_text(encoding="utf-8"))
+    assert manifest["objects"][0]["external_id"] == "rhino-id"
+    (response,) = manifest["responses"]
+    assert response["source_id"] == str(scene.sources[0].guid) and response["receiver_id"] == str(scene.receivers[0].guid)
+
+
+def test_export_simulation_without_responses_or_archive(tmp_path):
+    result = call("export_simulation", closed_scene_with_pair(), [], str(tmp_path / "closed"), archive=False)
+    assert result["path"] == str(tmp_path / "closed") and result["responses"] == 0
+    assert not (tmp_path / "closed.zip").exists()
 
 
 def test_play_refuses_a_missing_file():

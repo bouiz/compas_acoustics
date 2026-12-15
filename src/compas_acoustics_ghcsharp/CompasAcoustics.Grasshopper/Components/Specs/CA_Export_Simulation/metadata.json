@@ -1,0 +1,38 @@
+{
+    "name": "Export Simulation",
+    "nickname": "Export",
+    "subcategory": "Util",
+    "description": "Export the scene and its impulse responses as files other software can read: a folder with simulation.json (objects, materials, sources, receivers, settings) and one 32-bit float WAV per source-receiver pair with its JSON metadata, and by default a zip archive of the folder. Lengths are in metres. Objects made from Rhino geometry carry their Rhino object id. Press Export... and choose the file.",
+    "exposure": 2,
+    "ports": {
+        "inputParameters": [
+            {
+                "name": "scene",
+                "description": "Acoustic scene object: its objects, materials, sources and receivers are exported.",
+                "optional": false,
+                "scriptParamAccess": 0,
+                "typeHintID": "ghdoc"
+            },
+            {
+                "name": "irs",
+                "description": "Impulse responses from a Simulate component, one per source-receiver pair. Empty: the scene only, without results.",
+                "optional": true,
+                "scriptParamAccess": 2,
+                "typeHintID": "ghdoc"
+            },
+            {
+                "name": "name",
+                "description": "Name of the simulation in the export. Default: the scene's name.",
+                "optional": true,
+                "scriptParamAccess": 0,
+                "typeHintID": "str"
+            }
+        ],
+        "outputParameters": [
+            {
+                "name": "path",
+                "description": "The zip archive, or the folder when Write is on folder, of the last export; empty before the first."
+            }
+        ]
+    }
+}

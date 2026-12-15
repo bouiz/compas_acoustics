@@ -201,6 +201,14 @@ def gear(image, d, accent):
     _dot(d, 48, 48, 12, accent)
 
 
+def export(image, d, accent):
+    # a decay curve on a sheet, and an arrow leaving it
+    d.rectangle((10, 18, 62, 86), outline=DARK, width=W - 2)
+    _line(d, [(18, 40), (26, 70), (34, 56), (42, 74), (54, 76)], DARK, W - 2)
+    _line(d, [(44, 40), (84, 40)], accent)
+    d.polygon([(78, 26), (92, 40), (78, 54)], fill=accent)
+
+
 def sample(image, d, accent):
     # a sawtooth relief over its baseplate
     _line(d, [(8, 60), (24, 28), (24, 60), (40, 28), (40, 60), (56, 28), (56, 60), (72, 28), (72, 60), (88, 60)], accent)
@@ -237,6 +245,7 @@ GLYPHS = {
     "CA_Auralise": auralise,
     "CA_Construct_Material": material,
     "CA_Deconstruct_Material": deconstruct_material,
+    "CA_Export_Simulation": export,
     "CA_Material_Library": library,
     "CA_Model": room,
     "CA_Plot_2D": chart,

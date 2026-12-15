@@ -129,6 +129,7 @@ nav:
       - Examples: grasshopper/examples/index.md
   - API reference:
       - compas_acoustics: api/compas_acoustics.md
+      - exchange: api/compas_acoustics.exchange.md
       - hybrid: api/compas_acoustics.hybrid.md
       - lab: api/compas_acoustics.lab.md
       - pb: api/compas_acoustics.pb.md

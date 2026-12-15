@@ -165,6 +165,9 @@ namespace CompasAcoustics.Grasshopper
             }
             var obj = (AcousticObjectData)Worker.Call("make_acoustic_object", geometry, material.Value, Text(access, "name"),
                 Text(access, "role") ?? Roles[0])!;
+            // geometry referenced from the Rhino document: Export Simulation names the Rhino object as the object's external id
+            if (goo is IGH_GeometricGoo { IsReferencedGeometry: true } referenced)
+                RhinoReferences.Remember(obj.Guid, referenced.ReferenceID);
             var result = new AcousticObjectGoo(obj);
             if (result.Preview is { Faces.Length: > 0 } preview)
             {
